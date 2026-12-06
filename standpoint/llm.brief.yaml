@@ -15,6 +15,6 @@ task: >
   PCA axis poles from the loadings as schema-constrained JSON, writes a short
   positioning analysis in the language of the table's columns (French or English),
   and visually sanity-checks the rendered PNG positioning map (leader dot top-right,
-  readable point labels, legible italic axis-pole labels). One model for all three:
+  readable point labels, legible axis-pole labels). One model for all three:
   mandatory structured JSON output, solid bilingual FR/EN prose, and chart-image
   reading. Outputs are short, so low latency matters more than raw size.

@@ -333,12 +333,14 @@ The first row is the reference and goes to the top right. Change it with
    rather than far off on its own.
 4. Label it. The four highlighted options (leader, weakest, and the two challengers
    furthest toward the top and right poles) come straight from the map geometry.
-   Each option takes its own colour from its position. A local model reads the
-   loadings and names the four axis ends, as positive qualities, in your columns'
-   language (English, French, or Spanish).
+   Every other option is the same neutral grey, so a colour always means a role.
+   A local model reads the loadings and names the four axis ends, as positive
+   qualities, in your columns' language (English, French, or Spanish).
 
-The figure keeps to a dotted cross for the axes, the pole words at the ends, labels
-only where they fit, and a legend for the rest.
+The figure keeps to a solid light-grey cross for the axes, the pole words at the
+ends, and every name beside its dot, or a little further out on a thin solid
+leader line when its dot is crowded. A legend appears only for a name that finds
+no place at all, and lists only those names.
 
 ![Electric cars, French input gives a French title and French axis names](https://raw.githubusercontent.com/warith-harchaoui/standpoint/main/examples/voitures_electriques.png)
 

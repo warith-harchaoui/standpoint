@@ -153,14 +153,22 @@ def test_roles_are_geometrically_principled(result, roles):
     assert idx[right_name] == max(rest, key=lambda k: result.scores[k, 0])
 
 
-def test_colors_distinct_valid_and_roles_fixed(result, roles):
+def test_colors_carry_meaning_grey_except_the_roles(result, roles):
+    """Colour means a role: competitors share one grey, the four roles keep their hue.
+
+    Until 2026-12 every competitor drew its own hue, so a 42-option map showed 42
+    colours that meant nothing and a 42-row legend repeating the printed names.
+    """
     colors = p4m.gradient_colors(result, roles)
     assert len(colors) == len(result.names)
     assert all(HEX.match(c) for c in colors)
-    assert len(set(colors)) == len(colors)  # every dot its own colour
     for i, role in enumerate(roles):
-        if role != "competitor":
+        if role == "competitor":
+            assert colors[i] == p4m.PALETTE["competitor"]
+        else:
             assert colors[i] == p4m.ROLE_STYLE[role]["color"]
+    # Five colours at most: the grey and the four role hues, whatever the size.
+    assert len(set(colors)) <= 5
 
 
 def test_legend_order_is_a_permutation(result):
@@ -1111,7 +1119,7 @@ def test_no_label_reads_as_a_neighbours_name():
         assert nearest >= 0.75 * own, f"{name}'s label sits beside another dot"
 
 
-def test_the_fallback_legend_holds_its_longest_name():
+def test_the_fallback_legend_holds_its_longest_name(monkeypatch):
     """A crowded map's legend column is as wide as its longest name.
 
     At a fixed 160 px, "TensorFlow Embedding Projector" ran past the right edge
@@ -1125,11 +1133,181 @@ def test_the_fallback_legend_holds_its_longest_name():
         index=pd.Index(names, name="Tool"),
         columns=[f"c{j}" for j in range(6)],
     ).astype(float)
+    # Leader lines now name every dot of this table on the map, so the legend
+    # (the last resort) is forced: the layout is told the long name found no room.
+    real = p4m.label_layout
+
+    def drop_the_long_name(*args, **kwargs):
+        placements, leaders = real(*args, **kwargs)
+        placements.pop(len(names) - 1, None)
+        leaders.pop(len(names) - 1, None)
+        return placements, leaders
+
+    monkeypatch.setattr(p4m, "label_layout", drop_the_long_name)
     svg = p4m.to_svg(p4m.analyze(crowded, reference=0))
     width = float(re.search(r'<svg[^>]*\bwidth="([\d.]+)"', svg).group(1))
     legend = re.findall(
         r'<text x="([\d.]+)" y="[\d.]+" font-size="([\d.]+)" fill="#1C1C1E">([^<]+)</text>', svg
     )
     assert legend, "the crowded map was expected to fall back to its legend"
+    # ...and the legend lists only the name left off the map, not all forty.
+    assert [text for _, _, text in legend] == [names[-1]]
     right = max(float(x) + 0.58 * float(size) * len(text) for x, size, text in legend)
     assert right <= width, f"a legend name ends at {right:.0f} px on a {width:.0f} px canvas"
+
+
+# --------------------------------------------------------------------------- #
+# the 2026-12-06 landscape: every point named, colour with a meaning, roman
+# type, solid rules, a frame fitted to the points
+# --------------------------------------------------------------------------- #
+LANDSCAPE_42 = Path(__file__).resolve().parent / "fixtures" / "landscape_42.csv"
+LANDSCAPE_POLES = ["Dynamic", "Intuitive", "Insightful", "Adaptable"]
+
+
+@pytest.fixture(scope="module")
+def landscape_svg() -> tuple[p4m.PCAResult, str]:
+    """The 42-tool landscape of sprezzature-figures, drawn without a model."""
+    df, lower = p4m.resolve_polarity(p4m.parse_table(str(LANDSCAPE_42)), None)
+    result = p4m.analyze(df, reference=0, lower_is_better=list(lower))
+    roles = p4m.assign_roles(result)
+    svg = p4m.to_svg(result, roles=roles, poles=LANDSCAPE_POLES, attributes=df)
+    return result, svg
+
+
+def _placed_names(svg: str) -> list[str]:
+    """The names drawn on the map itself (the `data-placed` text nodes)."""
+    return re.findall(r'<text [^>]*data-placed="data">([^<]+)</text>', svg)
+
+
+def test_every_point_of_a_crowded_map_carries_its_name(landscape_svg):
+    """Four central dots had no name and one name floated far from its dot.
+
+    Each name now sits beside its dot or, when its sides are taken, a little
+    further out on a solid leader line; the legend stays away.
+    """
+    result, svg = landscape_svg
+    placed = _placed_names(svg)
+    assert sorted(placed) == sorted(result.names), set(result.names) - set(placed)
+    leaders = re.findall(r'<line class="sp-leader"[^>]*/>', svg)
+    assert leaders, "the crowded centre was expected to need at least one leader line"
+    for line in leaders:
+        assert "dasharray" not in line
+    # Deterministic: the same table draws the same map, byte for byte.
+    df, lower = p4m.resolve_polarity(p4m.parse_table(str(LANDSCAPE_42)), None)
+    again = p4m.analyze(df, reference=0, lower_is_better=list(lower))
+    assert (
+        p4m.to_svg(again, roles=p4m.assign_roles(again), poles=LANDSCAPE_POLES, attributes=df)
+        == svg
+    )
+
+
+def test_no_label_overlaps_another_label_or_a_dot(landscape_svg):
+    """The names found room without colliding with each other or with a dot."""
+    result, svg = landscape_svg
+    dots = [
+        (float(cx), float(cy), float(r))
+        for cx, cy, r in re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"', svg)
+    ]
+    boxes = []
+    for x, y, size, anchor in re.findall(
+        r'<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*'
+        r'text-anchor="(start|end|middle)" data-placed="data">',
+        svg,
+    ):
+        x, y, size = float(x), float(y), float(size)
+        w = 0.58 * size  # per character; the name length is applied below
+        boxes.append((x, y, size, anchor, w))
+    names = _placed_names(svg)
+    rects = []
+    for (x, y, size, anchor, w), name in zip(boxes, names, strict=True):
+        width = w * len(name)
+        x0 = x if anchor == "start" else x - width if anchor == "end" else x - width / 2
+        # Glyphs span about 0.75 em above the baseline and 0.2 em below it.
+        rects.append((x0, y - 0.75 * size, x0 + width, y + 0.2 * size))
+    for a in range(len(rects)):
+        for b in range(a + 1, len(rects)):
+            ra, rb = rects[a], rects[b]
+            apart = ra[2] <= rb[0] or rb[2] <= ra[0] or ra[3] <= rb[1] or rb[3] <= ra[1]
+            assert apart, f"{names[a]} overlaps {names[b]}"
+        for cx, cy, r in dots:
+            r0 = rects[a]
+            dx = max(r0[0] - cx, 0, cx - r0[2])
+            dy = max(r0[1] - cy, 0, cy - r0[3])
+            assert np.hypot(dx, dy) >= r, f"{names[a]} covers a dot"
+
+
+def test_colour_means_a_role_and_no_legend_repeats_the_names(landscape_svg):
+    """One grey for 38 tools, a hue only for the four roles, and no legend."""
+    result, svg = landscape_svg
+    fills = re.findall(r'<circle [^>]*fill="(#[0-9A-Fa-f]{6})"', svg)
+    assert len(fills) == len(result.names)  # dots only: no legend swatches
+    assert fills.count(p4m.PALETTE["competitor"]) == len(result.names) - 4
+    assert set(fills) - {p4m.PALETTE["competitor"]} <= {
+        style["color"] for style in p4m.ROLE_STYLE.values()
+    }
+    # No legend header (the bold plural noun) and no name drawn twice.
+    assert ">Approaches</text>" not in svg
+    texts = re.findall(r"<text [^>]*>([^<]+)</text>", svg)
+    for name in result.names:
+        assert texts.count(name) == 1, f"{name} is printed {texts.count(name)} times"
+
+
+def test_roman_type_and_solid_rules_only(landscape_svg):
+    """No italic, Roboto in regular or bold only, no dotted or dashed line."""
+    _, svg = landscape_svg
+    assert "italic" not in svg
+    assert "oblique" not in svg
+    assert "dasharray" not in svg
+    weights = set(re.findall(r'font-weight="([^"]+)"', svg))
+    assert weights <= {"700"}, weights
+    assert re.search(r'<svg [^>]*font-family="Roboto', svg)
+
+
+def test_the_frame_fits_the_points(landscape_svg):
+    """No empty band: the outermost dots sit near the canvas edges.
+
+    The view used to be twice the largest coordinate on each side, so the
+    points filled the central half and a ~200 px band stayed empty below them.
+    """
+    _, svg = landscape_svg
+    width, height = (
+        float(v) for v in re.search(r'<svg [^>]*width="([\d.]+)" height="([\d.]+)"', svg).groups()
+    )
+    xs = [float(v) for v in re.findall(r'<circle cx="([\d.]+)"', svg)]
+    ys = [float(v) for v in re.findall(r'<circle cx="[\d.]+" cy="([\d.]+)"', svg)]
+    # Room for a pole word and two label rows, not a quarter of the canvas.
+    assert min(xs) < 0.15 * width and max(xs) > 0.85 * width
+    assert height - max(ys) < 0.12 * height
+    assert min(ys) < 0.2 * height  # the title band sits above the top margin
+
+
+def test_check_reports_the_names_left_off_the_map(monkeypatch):
+    """`--check` says readable=False and names every point the map left unnamed."""
+    df, lower = p4m.resolve_polarity(p4m.parse_table(str(LANDSCAPE_42)), None)
+    result = p4m.analyze(df, reference=0, lower_is_better=list(lower))
+    roles = p4m.assign_roles(result)
+    pos = p4m.Positioning(
+        df=df,
+        result=result,
+        roles=roles,
+        poles=LANDSCAPE_POLES,
+        axis_names=["axis 1", "axis 2"],
+        colors=p4m.gradient_colors(result, roles),
+    )
+    verdict = p4m.assess_layout(pos)
+    assert verdict["unlabelled"] == []
+
+    real = p4m.label_layout
+    lost = {result.names.index("marimo"), result.names.index("PyGWalker")}
+
+    def lose_two(*args, **kwargs):
+        placements, leaders = real(*args, **kwargs)
+        for i in lost:
+            placements.pop(i, None)
+        return placements, leaders
+
+    monkeypatch.setattr(p4m, "label_layout", lose_two)
+    verdict = p4m.assess_layout(pos)
+    assert verdict["readable"] is False
+    assert sorted(verdict["unlabelled"]) == ["PyGWalker", "marimo"]
+    assert "marimo" in verdict["notes"] and "PyGWalker" in verdict["notes"]

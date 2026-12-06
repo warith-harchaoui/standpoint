@@ -314,25 +314,25 @@ bundle:
     en: 'This image is a 2D competitor positioning map. The single RED dot is the leader and should sit
       in the TOP-RIGHT QUADRANT (anywhere in the upper-right quarter of the map, above the horizontal
       axis and right of the vertical axis; it does NOT need to touch the extreme corner). The four axis
-      poles are named in italic text at the top, bottom, left, and right edges. Assess three things: (1)
+      poles are named at the top, bottom, left, and right edges. Assess three things: (1)
       is the red leader dot anywhere in the top-right quadrant? (2) are the point labels readable and
-      not badly overlapping? (3) are the four italic axis pole labels at the edges present and legible?
+      not badly overlapping? (3) are the four axis pole labels at the edges present and legible?
       Reply as JSON.'
     fr: 'Cette image est une carte de positionnement concurrentiel en 2D. Le point ROUGE unique est le
       leader et devrait se situer dans le QUADRANT HAUT-DROIT (n''importe où dans le quart supérieur droit
       de la carte, au-dessus de l''axe horizontal et à droite de l''axe vertical ; il n''a PAS besoin
-      de toucher le coin extrême). Les quatre pôles d''axe sont nommés en italique aux bords haut, bas,
+      de toucher le coin extrême). Les quatre pôles d''axe sont nommés aux bords haut, bas,
       gauche et droit. Évaluez trois choses : (1) le point rouge du leader est-il quelque part dans le
       quadrant haut-droit ? (2) les étiquettes des points sont-elles lisibles et ne se chevauchent-elles
-      pas trop ? (3) les quatre étiquettes de pôle en italique sont-elles présentes et lisibles aux bords
+      pas trop ? (3) les quatre étiquettes de pôle sont-elles présentes et lisibles aux bords
       ? Répondez en JSON.'
     es: 'Esta imagen es un mapa de posicionamiento competitivo en 2D. El único punto ROJO es el líder
       y debería situarse en el CUADRANTE SUPERIOR DERECHO (en cualquier lugar del cuarto superior derecho
       del mapa, por encima del eje horizontal y a la derecha del eje vertical; NO necesita tocar la esquina
-      extrema). Los cuatro polos del eje están nombrados en cursiva en los bordes superior, inferior,
+      extrema). Los cuatro polos del eje están nombrados en los bordes superior, inferior,
       izquierdo y derecho. Evalúa tres cosas: (1) ¿está el punto rojo del líder en algún lugar del cuadrante
       superior derecho? (2) ¿son legibles las etiquetas de los puntos y no se solapan demasiado? (3) ¿están
-      presentes y son legibles las cuatro etiquetas de polo en cursiva en los bordes? Responde en JSON.'
+      presentes y son legibles las cuatro etiquetas de polo en los bordes? Responde en JSON.'
   check_ok:
     en: Layout checks passed.
     fr: Vérifications de mise en page réussies.
@@ -345,6 +345,10 @@ bundle:
     en: Some axis pole labels are missing.
     fr: Des étiquettes de pôle d'axe sont manquantes.
     es: Faltan etiquetas de polo de eje.
+  check_unlabelled:
+    en: 'Points without a name on the map: {names}.'
+    fr: 'Points sans nom sur la carte : {names}.'
+    es: 'Puntos sin nombre en el mapa: {names}.'
   check_crowded:
     en: 'Point labels risk overlapping: {pairs}.'
     fr: 'Les étiquettes de points risquent de se chevaucher : {pairs}.'

@@ -69,14 +69,15 @@ logger = logging.getLogger(__name__)
 # The corporate palette of https://deraison.ai/colors/ (Apple system colours,
 # values of June 9, 2025), the source of truth for every colour of the suite.
 # The four highlighted roles keep a fixed identity hue; the axis cross and labels
-# use neutrals. Every other dot is coloured by its map position (`gradient_colors`).
+# use neutrals. Every other dot is the same neutral grey (`gradient_colors`).
 PALETTE = {
     "reference": "#FF383C",  # Red    the reference leader (best), sits top-right
     "right": "#0088FF",  # Blue   challenger that most defines the right pole
     "worst": "#AC7F5E",  # Brown  weakest overall, sits bottom-left
     "top": "#CB30E0",  # Purple challenger that most defines the top pole
-    "competitor": "#8E8E93",  # Gray   placeholder; overridden by gradient_colors
-    "axis": "#C7C7CC",  # light gray for the centred, dotted axis cross
+    "competitor": "#8E8E93",  # Gray   every option that holds no highlighted role
+    "axis": "#C7C7CC",  # light gray for the centred, solid axis cross
+    "leader": "#8E8E93",  # Gray   the thin solid line from a displaced name to its dot
     "label": "#1C1C1E",  # near-black label text
 }
 FONT = "Roboto, -apple-system, Helvetica, Arial, sans-serif"
@@ -553,72 +554,42 @@ ROLE_STYLE = {
 }
 
 
-def _rgb_to_hex(rgb: tuple[float, float, float]) -> str:
-    """Convert an (r, g, b) triple in [0, 1] to a clamped ``#RRGGBB`` hex string."""
-    r, g, b = (max(0, min(255, round(c * 255))) for c in rgb)
-    return f"#{r:02X}{g:02X}{b:02X}"
-
-
-def _oklab_to_hex(lightness: float, a: float, b: float) -> str:
-    """Convert an OKLab colour (Ottosson 2020) to a clamped sRGB hex string."""
-    # Ottosson's fixed constants: OKLab -> LMS' (the matrix below), cube back to
-    # cone responses (LMS), then LMS -> linear sRGB (the second matrix). These are
-    # the published coefficients, not tuning knobs; do not hand-edit them.
-    l_ = lightness + 0.3963377774 * a + 0.2158037573 * b
-    m_ = lightness - 0.1055613458 * a - 0.0638541728 * b
-    s_ = lightness - 0.0894841775 * a - 1.2914855480 * b
-    lc, mc, sc = l_**3, m_**3, s_**3  # undo the cube-root that OKLab applies to LMS
-    rgb_lin = (
-        +4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
-        -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
-        -0.0041960863 * lc - 0.7034186147 * mc + 1.7076147010 * sc,
-    )
-
-    def gamma(u: float) -> float:
-        """Apply the sRGB transfer function to one clamped linear channel."""
-        u = max(0.0, min(1.0, u))
-        return 1.055 * u ** (1 / 2.4) - 0.055 if u > 0.0031308 else 12.92 * u
-
-    return _rgb_to_hex(tuple(gamma(c) for c in rgb_lin))
-
-
-# Dot-colour tuning: competitors get vivid OKLCH hues spread EVENLY around the
-# circle (ordered by map direction) so hues are balanced: no muddy midtones, no
-# clumping toward pink, with a gentle per-name lightness spread for extra variety.
-_DOT_CHROMA = 0.125
-_L_LO, _L_HI = 0.62, 0.82
-
-
 def gradient_colors(result: PCAResult, roles: list[str]) -> list[str]:
-    """Distinct, clean per-approach colours.
+    """One colour per approach: neutral grey, except the highlighted roles.
 
-    Competitors are placed at EVENLY spaced hues around the OKLCH circle in order
-    of their direction on the map: balanced hues, every colour vivid (fixed
-    chroma, never a muddy centre), all distinct. Lightness gets a small per-name
-    spread for extra separation. Named roles keep their fixed identity hue.
+    A colour has to mean something. Until 2026-12 every competitor drew its own
+    hue from an OKLCH wheel, so a 42-row table carried 42 hues and a 42-row
+    legend that only repeated the names already printed beside the dots: the
+    reader looked for a meaning in the colours and there was none. Now every
+    competitor shares one grey (``PALETTE["competitor"]``) and only the four
+    highlighted roles of `assign_roles` keep their deraison.ai/colors identity
+    hue, so a coloured dot always says "this one is singled out".
+
+    The name is kept for the public API (callers and the YAML pass the list
+    around); the result no longer depends on the positions, only on the roles.
+
+    Parameters
+    ----------
+    result : PCAResult
+        The oriented positioning; only its length is read.
+    roles : list[str]
+        One role per option, aligned with ``result.names`` (see `assign_roles`).
+
+    Returns
+    -------
+    list[str]
+        One ``#RRGGBB`` colour per option.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> r = PCAResult(["A", "B"], ["x", "y"], np.zeros((2, 2)), np.eye(2),
+    ...               np.array([0.6, 0.4]), 0.0, "A", np.zeros((2, 2)))
+    >>> gradient_colors(r, ["best", "competitor"])
+    ['#FF383C', '#8E8E93']
     """
-    scores = result.scores
-    n = len(scores)
-    comps = [i for i in range(n) if roles[i] == "competitor"]
-
-    # Order competitors by map direction, then hand out evenly spaced hues.
-    angles = np.arctan2(scores[:, 1], scores[:, 0])
-    ordered = sorted(comps, key=lambda i: float(angles[i]))
-    m = max(1, len(ordered))
-    lightness_key = sorted(comps, key=lambda i: (sum(map(ord, result.names[i])), i))
-    l_of = {
-        i: _L_LO + (_L_HI - _L_LO) * (rank / max(1, len(comps) - 1))
-        for rank, i in enumerate(lightness_key)
-    }
-
-    colors = [""] * n
-    for rank, i in enumerate(ordered):
-        hue = 2 * math.pi * (rank / m)  # evenly spaced around the wheel
-        colors[i] = _oklab_to_hex(l_of[i], _DOT_CHROMA * math.cos(hue), _DOT_CHROMA * math.sin(hue))
-    for i, role in enumerate(roles):
-        if role != "competitor":
-            colors[i] = ROLE_STYLE[role]["color"]
-    return colors
+    neutral = PALETTE["competitor"]
+    return [neutral if role == "competitor" else str(ROLE_STYLE[role]["color"]) for role in roles]
 
 
 def legend_order(scores: np.ndarray) -> list[int]:
@@ -656,18 +627,139 @@ def corner_extremes(scores: np.ndarray) -> dict[str, int]:
 # then the four diagonals: the first that doesn't collide wins.
 _LABEL_DIRS = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
 
-# Concentric rings tried in order: 0 hugs the dot, higher rings push the label one
-# extra row outward. A dot in a tight cluster whose near sides are all taken escapes
-# to a further ring instead of squeezing against a neighbour (or dropping its label).
-_LABEL_RINGS = (0.0, 1.0, 2.0, 3.0)
+# Concentric rings tried in order: 0 hugs the dot, 1 pushes the label one extra row
+# outward. Only two: a name printed three rows away from its dot, with nothing
+# linking them, read as floating (on the 2026-12-06 landscape "Observable
+# Framework" sat 32 px from its dot and nearer to empty space than to it). A dot
+# whose near sides are all taken now gets a leader line instead (see below).
+_LABEL_RINGS = (0.0, 1.0)
+
+# Leader-line search for a name that cannot sit beside its dot: distances from the
+# dot centre to the label's near edge, in pixels, nearest first, and the 16
+# directions tried at each distance, as multiples of 22.5 degrees counterclockwise
+# from "right", in the same priority as `_LABEL_DIRS` (right, left, up, down, the
+# diagonals) and then the eight in-between directions.
+_LEADER_STEPS_PX = (24, 32, 42, 54, 68, 84, 102, 122, 146, 172, 200)
+_LEADER_DIRS = (0, 8, 4, 12, 2, 6, 10, 14, 1, 7, 9, 15, 3, 5, 11, 13)
+
+# A leader label whose box would sit on the other side of an axis from its dot pays
+# this many pixels of extra distance: allowed, since the line still ties the two,
+# but only when nothing on the dot's own side of the cross is free.
+_LEADER_FLIP_PENALTY_PX = 60.0
+
+Box = tuple[float, float, float, float]
 
 
-def _overlaps(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+def _overlaps(a: Box, b: Box) -> bool:
     """True if two axis-aligned boxes ``(x0, y0, x1, y1)`` intersect."""
     return not (a[2] < b[0] or a[0] > b[2] or a[3] < b[1] or a[1] > b[3])
 
 
-def label_placements(
+def _segment_hits_box(p: tuple[float, float], q: tuple[float, float], b: Box) -> bool:
+    """True if the segment ``p -> q`` touches the box `b` (Liang-Barsky clipping).
+
+    Parameters
+    ----------
+    p, q : tuple[float, float]
+        The segment's two ends.
+    b : Box
+        An axis-aligned box ``(x0, y0, x1, y1)`` in the same frame.
+
+    Returns
+    -------
+    bool
+        Whether any point of the segment lies inside or on the box.
+
+    Examples
+    --------
+    >>> _segment_hits_box((0, 0), (2, 2), (1, 1, 3, 3))
+    True
+    >>> _segment_hits_box((0, 0), (2, 0), (0, 1, 2, 2))
+    False
+    """
+    t0, t1 = 0.0, 1.0
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    # Clip the parametric segment against the four half-planes of the box; it
+    # misses as soon as the surviving parameter interval is empty.
+    for den, num in ((-dx, p[0] - b[0]), (dx, b[2] - p[0]), (-dy, p[1] - b[1]), (dy, b[3] - p[1])):
+        if den == 0:
+            if num < 0:  # parallel to this edge and outside it
+                return False
+            continue
+        t = num / den
+        if den < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 > t1:
+            return False
+    return True
+
+
+def _segments_cross(
+    a: tuple[float, float], b: tuple[float, float], c: tuple[float, float], d: tuple[float, float]
+) -> bool:
+    """True if the segments ``a -> b`` and ``c -> d`` properly intersect.
+
+    Parameters
+    ----------
+    a, b, c, d : tuple[float, float]
+        The two segments' ends.
+
+    Returns
+    -------
+    bool
+        Whether the two segments cross each other (touching ends do not count).
+
+    Examples
+    --------
+    >>> _segments_cross((0, 0), (2, 2), (0, 2), (2, 0))
+    True
+    >>> _segments_cross((0, 0), (1, 0), (0, 1), (1, 1))
+    False
+    """
+
+    def orient(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> float:
+        """Signed area of the triangle ``p, q, r``: its sign says which side `r` is on."""
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    return (orient(a, b, c) * orient(a, b, d) < 0) and (orient(c, d, a) * orient(c, d, b) < 0)
+
+
+def _segment_point_distance(
+    p: tuple[float, float], q: tuple[float, float], c: tuple[float, float]
+) -> float:
+    """Euclidean distance from the point `c` to the segment ``p -> q``.
+
+    Parameters
+    ----------
+    p, q : tuple[float, float]
+        The segment's two ends.
+    c : tuple[float, float]
+        The point.
+
+    Returns
+    -------
+    float
+        The shortest distance, in the frame's own units.
+
+    Examples
+    --------
+    >>> _segment_point_distance((0, 0), (2, 0), (1, 1))
+    1.0
+    """
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    length2 = dx * dx + dy * dy
+    # Project `c` on the segment's line, then clamp to the segment itself.
+    t = (
+        0.0
+        if length2 == 0
+        else max(0.0, min(1.0, ((c[0] - p[0]) * dx + (c[1] - p[1]) * dy) / length2))
+    )
+    return float(math.hypot(c[0] - p[0] - t * dx, c[1] - p[1] - t * dy))
+
+
+def label_layout(
     result: PCAResult,
     view_x: float,
     view_y: float,
@@ -676,38 +768,52 @@ def label_placements(
     font_px: float = 11.0,
     keepin_x: float | None = None,
     keepin_y: float | None = None,
-) -> dict[int, tuple[float, float, str]]:
-    """Greedy de-clutter: choose which approaches to label and *where* to put each
-    label. For every dot (corner extremes first, then outermost), try eight sides
-    in priority order (right, left, up, down, then the four diagonals) across a
-    few concentric rings, and take the first one that clears every dot and every
-    label already placed, with a small breathing gap. First fit rather than best
-    fit: every direction at a given ring already carries the same gap, so "first
-    that clears" already is "closest" — and it means a label defaults to sitting
-    right of its dot, the most legible side, only moving elsewhere when that side
-    is actually blocked. A direction that would flip the label to the other side
-    of an axis from its own dot (a dot just below the x-axis getting a label that
-    reads above it) is skipped outright, so a label never appears to belong to
-    the wrong quadrant.
+    bounds: Box | None = None,
+    obstacles: list[Box] | None = None,
+    rules: list[Box] | None = None,
+) -> tuple[dict[int, tuple[float, float, str]], dict[int, Box]]:
+    """Place every name: beside its dot when there is room, else on a leader line.
 
-    A cardinal placement is edge-anchored, not centred: right/left labels get
-    `start`/`end` so their near edge — not their midpoint — sits the fixed gap
-    away from the dot, which is what keeps that gap looking the same size for a
-    short name and a long one (a centred "JavaScript" would otherwise read as
-    farther from its dot than a centred "Go", even though both start the same
-    distance away). Up/down and diagonal placements stay centred (`middle`),
-    since there the label sits directly above/below/askew of the dot rather than
-    beside it. Returns {index: (label_x, label_y, text_anchor)} for the labels
-    that fit, `text_anchor` one of `"start"`/`"end"`/`"middle"` for the caller to
-    render with.
+    The first stage is :func:`label_placements`' historic greedy de-clutter (see
+    there). Whatever it leaves unlabelled goes through a second search: the name
+    is placed a little further out, in the nearest free spot around its dot, and
+    tied to it by a short thin solid line. A spot is free when the label box
+    clears every dot, every label and every obstacle (the pole words), and when
+    its line passes through no other dot, no label, and crosses no other line.
+    The 2026-12-06 landscape had four central dots with no name and one name
+    printed far from its dot; a legend that lists names a reader then has to
+    match by colour is the last resort, used only for what neither stage places.
 
-    `view_x` / `view_y` are the half-extents of each axis's domain (they can differ),
-    so the pixel-to-data conversion is correct even when the map is not square.
+    Parameters
+    ----------
+    result : PCAResult
+        The oriented positioning (`names` and `scores`).
+    view_x, view_y : float
+        Half the width and height of the data frame, in data units; with
+        `width_px` / `height_px` they fix the pixel size of one data unit.
+    width_px, height_px : int, optional
+        The plot's size in pixels.
+    font_px : float, optional
+        The label font size, used to estimate each label box.
+    keepin_x, keepin_y : float, optional
+        A first-pass bound on how far a label box may stray from the origin.
+    bounds : Box, optional
+        The data box ``(x0, y0, x1, y1)`` no label may leave; defaults to 97 % of
+        the symmetric view.
+    obstacles : list[Box], optional
+        Further data boxes no label and no line may touch (the pole words).
+    rules : list[Box], optional
+        Data boxes no label may touch but a leader line may cross (the axis
+        lines: a name struck through by the cross is hard to read, a thin line
+        crossing it is not).
 
-    `keepin_x` / `keepin_y`, when given, bound how far a label centre may stray from
-    the origin, so labels stay inside the point cloud's band and never wander out
-    into the outer margin where the pole words live. A candidate beyond the bound is
-    skipped like any other blocked side.
+    Returns
+    -------
+    tuple[dict, dict]
+        ``(placements, leaders)``: ``{index: (label_x, label_y, text_anchor)}``
+        for every placed name, the anchor point's `label_y` being the box's
+        vertical centre; and ``{index: (x0, y0, x1, y1)}``, the leader line of
+        each name placed away from its dot, in data units.
     """
     scores = result.scores
     sx = 2 * view_x / width_px  # data units per pixel, x
@@ -722,7 +828,13 @@ def label_placements(
     dot_r_px, pad_px, row_px = 5.0, 3.0, 0.6 * font_px
     pad_x, pad_y = pad_px * sx, pad_px * sy
     dot_rx, dot_ry = dot_r_px * sx, dot_r_px * sy
-    boxes = [(x - dot_rx, y - dot_ry, x + dot_rx, y + dot_ry) for x, y in scores]
+    dot_boxes = [(x - dot_rx, y - dot_ry, x + dot_rx, y + dot_ry) for x, y in scores]
+    # Label boxes and obstacles are kept apart from the dots: a leader line has to
+    # leave its own dot's box, so the line test below reads only these.
+    label_boxes: list[Box] = list(obstacles or [])
+    rule_boxes: list[Box] = list(rules or [])
+    if bounds is None:
+        bounds = (-view_x * 0.97, -view_y * 0.97, view_x * 0.97, view_y * 0.97)
 
     # Placement order matters: the four corner extremes go first (they anchor the
     # reading of the map), then the rest from the outermost inward. Whoever places
@@ -736,51 +848,52 @@ def label_placements(
         (i for i in range(len(result.names)) if i not in corners),
         key=lambda i: -float(np.hypot(*scores[i])),
     )
-    # Greedy: for each point walk the rings outward and, in the first ring with any
-    # free side, keep the side closest to the dot. The clearance test pads the
-    # candidate box on every edge, so a kept label keeps its gap from dots and from
-    # labels already placed. Points with no free side anywhere carry no label rather
-    # than overlap; the caller then falls back to the colour legend to name them.
     # A dot within this many pixels of an axis counts as "on" it for the
     # same-quadrant rule below: forcing an exact-zero comparison would let a dot
     # one pixel off the line still get flipped to the wrong side.
     axis_tol_px = 1.0
-    # R: the dot-to-label distance, a constant 2.5x the dot radius (per ring, one
-    # extra `row_px` step further out). Eight fixed cases, one per direction in
-    # `_LABEL_DIRS` (right, left, up, down, then the diagonals) -- each says where
-    # the label's anchor point sits and which SVG `text-anchor` renders it there:
-    #   right        anchor=start,  (x+R,      y)
-    #   left         anchor=end,    (x-R,      y)
-    #   top          anchor=middle, (x,        y+R)
-    #   bottom       anchor=middle, (x,        y-R+ch)   -- see below for the +ch
-    #   top-right    anchor=start,  (x+R,      y+R)      -- Euclidean R*sqrt(2)
-    #   top-left     anchor=end,    (x-R,      y+R)
-    #   bottom-right anchor=start,  (x+R,      y-R-ch)
-    #   bottom-left  anchor=end,    (x-R,      y-R-ch)
-    # `ch` (one line-height) only touches the "bottom" cases, and with opposite
-    # signs, because "top"/"bottom" are vertically CENTRED on their anchor point
-    # (SVG has no "centre" baseline, so the renderer nudges the baseline down by
-    # ~0.35*ch to fake it -- see `label_dy` in `to_svg`) while the diagonals are
-    # baseline-anchored like left/right. Centring already puts a "top" label's
-    # near (bottom) edge close to the dot with no correction needed; a "bottom"
-    # label's near (top) edge is a full line-height above its baseline, so
-    # pulling the baseline UP by `ch` (+ch) brings that near edge back down to R.
-    # The bottom-diagonals are baseline-anchored already (no centring nudge), so
-    # their near (top) edge sits BELOW the raw y-R point by that same line-height
-    # -- pushing the baseline DOWN by `ch` (-ch) compensates the other way.
+    # Every label box is vertically centred on its anchor's `ly` (the renderer
+    # nudges the baseline down by 0.35 em, see `label_dy` in `to_svg`), so one
+    # geometry serves all eight sides. Per ring `k`, `g` is the horizontal gap from
+    # the dot's centre to the near edge of a side label (2.5 dot radii) and `v` the
+    # vertical gap to the near edge of a label above or below (one radius, the
+    # breathing pad and a pixel and a half, so the padded box clears the dot):
+    #   right        anchor=start,  (x+g,    y)
+    #   left         anchor=end,    (x-g,    y)
+    #   top          anchor=middle, (x,      y+v+ch/2)
+    #   bottom       anchor=middle, (x,      y-v-ch/2)
+    #   top-right    anchor=start,  (x+g/2,  y+v+ch/2)
+    #   top-left     anchor=end,    (x-g/2,  y+v+ch/2)
+    #   bottom-right anchor=start,  (x+g/2,  y-v-ch/2)
+    #   bottom-left  anchor=end,    (x-g/2,  y-v-ch/2)
+    # Until 2026-12 the bottom cases carried a stray line height: the bottom
+    # diagonals sat a full row further away than the top ones (on the 2026-12-06
+    # landscape "Flourish" and "PyGWalker" floated 26 px under their dots, nearer
+    # to a neighbour), and the bottom cardinal always overlapped its own dot.
     ch_px = 1.3 * font_px
     placements: dict[int, tuple[float, float, str]] = {}
+    leaders: dict[int, Box] = {}
 
-    def _dist_to_box(px: float, py: float, b: tuple[float, float, float, float]) -> float:
+    def _dist_to_box(px: float, py: float, b: Box) -> float:
         """Distance from a point to a box (0 inside), in the shared pixel frame."""
         return float(np.hypot(max(b[0] - px, 0.0, px - b[2]), max(b[1] - py, 0.0, py - b[3])))
 
     centres_px = [(float(cx) / sx, float(cy) / sy) for cx, cy in scores]
 
-    def _place(
-        i: int, kx: float | None, ky: float | None
-    ) -> tuple[tuple[float, float, float, float], tuple[float, float, str]] | None:
-        """The first side, first ring, that fits for point `i` inside (kx, ky)."""
+    def _inside(box: Box, lim: Box) -> bool:
+        """True if the data box `box` lies within the data box `lim`."""
+        return box[0] >= lim[0] and box[1] >= lim[1] and box[2] <= lim[2] and box[3] <= lim[3]
+
+    def _blocked(box: Box) -> bool:
+        """True if `box`, padded by the breathing gap, touches a dot, label or line."""
+        probe = (box[0] - pad_x, box[1] - pad_y, box[2] + pad_x, box[3] + pad_y)
+        if any(_overlaps(probe, b) for b in dot_boxes + label_boxes + rule_boxes):
+            return True
+        # A label drawn over another name's leader line hides where the line goes.
+        return any(_segment_hits_box(s[:2], s[2:], probe) for s in leaders.values())
+
+    def _place(i: int, lim: Box) -> tuple[Box, tuple[float, float, str]] | None:
+        """The first side, first ring, that fits for point `i` inside `lim`."""
         x, y = scores[i]
         x_px, y_px = x / sx, y / sy  # the dot's centre in the shared pixel frame
         w_px = len(result.names[i]) * 0.58 * font_px
@@ -788,27 +901,17 @@ def label_placements(
         half_w_px, half_h_px = max(w_px / 2, 0.01), max(h_px / 2, 0.01)
         for k in _LABEL_RINGS:
             for ox, oy in _LABEL_DIRS:
-                r_px = 2.5 * dot_r_px + k * row_px
+                g_px = 2.5 * dot_r_px + k * row_px
+                v_px = dot_r_px + pad_px + 1.5 + k * row_px + half_h_px
                 if oy == 0:  # right / left
                     anchor = "start" if ox > 0 else "end"
-                    lx_px = x_px + ox * r_px
-                    ly_px = y_px
-                elif ox == 0 and oy > 0:  # top
+                    lx_px, ly_px = x_px + ox * g_px, y_px
+                elif ox == 0:  # top / bottom
                     anchor = "middle"
-                    lx_px = x_px
-                    ly_px = y_px + r_px
-                elif ox == 0:  # bottom
-                    anchor = "middle"
-                    lx_px = x_px
-                    ly_px = y_px - r_px + ch_px
-                elif oy > 0:  # top-right / top-left
+                    lx_px, ly_px = x_px, y_px + oy * v_px
+                else:  # the four diagonals
                     anchor = "start" if ox > 0 else "end"
-                    lx_px = x_px + ox * r_px
-                    ly_px = y_px + r_px
-                else:  # bottom-right / bottom-left
-                    anchor = "start" if ox > 0 else "end"
-                    lx_px = x_px + ox * r_px
-                    ly_px = y_px - r_px - ch_px
+                    lx_px, ly_px = x_px + ox * g_px / 2, y_px + oy * v_px
                 box_px = (
                     (lx_px, ly_px - half_h_px, lx_px + w_px, ly_px + half_h_px)
                     if anchor == "start"
@@ -831,7 +934,7 @@ def label_placements(
                     continue
                 # A purely vertical push keeps the label's x at the dot's own x; for
                 # a dot that already sits near the vertical axis, that centres the
-                # label ON the dashed line instead of beside it. Same for a purely
+                # label ON the axis line instead of beside it. Same for a purely
                 # horizontal push straddling the horizontal axis. Only cardinals can
                 # have this problem (a diagonal always moves off both lines at once).
                 if ox == 0 and abs(x_px) < half_w_px:
@@ -839,14 +942,9 @@ def label_placements(
                 if oy == 0 and abs(y_px) < half_h_px:
                     continue
                 box = (box_px[0] * sx, box_px[1] * sy, box_px[2] * sx, box_px[3] * sy)
-                # Keep labels out of the outer margin reserved for the pole words:
-                # a label whose box edge crosses the bound is treated as blocked.
-                if kx is not None and (box[0] < -kx or box[2] > kx):
-                    continue
-                if ky is not None and (box[1] < -ky or box[3] > ky):
-                    continue
-                probe = (box[0] - pad_x, box[1] - pad_y, box[2] + pad_x, box[3] + pad_y)
-                if any(_overlaps(probe, b) for b in boxes):
+                # Keep labels inside the frame: a box edge across the bound is
+                # treated as blocked, like any other side.
+                if not _inside(box, lim) or _blocked(box):
                     continue
                 # Never clearly closer to another dot than to its own: a label
                 # whose near edge sits beside a neighbour reads as the
@@ -867,22 +965,153 @@ def label_placements(
                 return (box, (float(lx_px * sx), float(ly_px * sy), anchor))
         return None
 
-    # Two passes. The first keeps labels inside the band (`keepin_*`). The
+    def _place_with_leader(i: int, lim: Box) -> tuple[Box, tuple[float, float, str], Box] | None:
+        """The nearest free spot for point `i`'s name, with its leader line.
+
+        Every candidate around the dot (`_LEADER_STEPS_PX` x `_LEADER_DIRS`) is
+        scored by its distance, plus `_LEADER_FLIP_PENALTY_PX` when the box would
+        cross an axis away from its dot; the cheapest free one wins, ties going
+        to the earlier candidate, so the choice is deterministic.
+        """
+        x, y = scores[i]
+        x_px, y_px = x / sx, y / sy
+        w_px = len(result.names[i]) * 0.58 * font_px
+        h_px = ch_px
+        best: tuple[float, Box, tuple[float, float, str], Box] | None = None
+        for d_px in _LEADER_STEPS_PX:
+            # Distances are tried nearest first; once a spot is found, no
+            # further ring can beat it by more than the flip penalty.
+            if best is not None and d_px > best[0]:
+                break
+            for step in _LEADER_DIRS:
+                theta = step * math.pi / 8
+                ux, uy = math.cos(theta), math.sin(theta)
+                px, py = x_px + d_px * ux, y_px + d_px * uy
+                # The label's near edge sits on the probe point: its start for a
+                # label to the right, its end to the left, its bottom or top
+                # (centred) above or below.
+                if ux > 0.38:
+                    anchor, box_px = "start", (px, py - h_px / 2, px + w_px, py + h_px / 2)
+                elif ux < -0.38:
+                    anchor, box_px = "end", (px - w_px, py - h_px / 2, px, py + h_px / 2)
+                elif uy > 0:
+                    anchor, box_px = "middle", (px - w_px / 2, py, px + w_px / 2, py + h_px)
+                else:
+                    anchor, box_px = "middle", (px - w_px / 2, py - h_px, px + w_px / 2, py)
+                cy_px = (box_px[1] + box_px[3]) / 2
+                cx_px = (box_px[0] + box_px[2]) / 2
+                flipped = (abs(x_px) > axis_tol_px and (cx_px >= 0) != (x_px >= 0)) or (
+                    abs(y_px) > axis_tol_px and (cy_px >= 0) != (y_px >= 0)
+                )
+                cost = d_px + (_LEADER_FLIP_PENALTY_PX if flipped else 0.0)
+                if best is not None and cost >= best[0]:
+                    continue
+                box = (box_px[0] * sx, box_px[1] * sy, box_px[2] * sx, box_px[3] * sy)
+                if not _inside(box, lim) or _blocked(box):
+                    continue
+                # A label pressed against a stranger's dot reads as its name even
+                # with a line: keep a full dot radius more than the usual gap.
+                if any(
+                    _dist_to_box(cx, cy, box_px) < 2 * dot_r_px + pad_px
+                    for j, (cx, cy) in enumerate(centres_px)
+                    if j != i
+                ):
+                    continue
+                # The line runs from the dot's rim to the nearest point of the box.
+                ex = min(max(x_px, box_px[0]), box_px[2])
+                ey = min(max(y_px, box_px[1]), box_px[3])
+                length = math.hypot(ex - x_px, ey - y_px)
+                if length <= dot_r_px + 2:
+                    continue
+                sx_px = x_px + (ex - x_px) * dot_r_px / length
+                sy_px = y_px + (ey - y_px) * dot_r_px / length
+                seg_px = ((sx_px, sy_px), (ex, ey))
+                # The line must pass no other dot (a radius plus a pixel of air),
+                # no label or pole word, and cross no other leader line.
+                if any(
+                    _segment_point_distance(*seg_px, c) < dot_r_px + 1.5
+                    for j, c in enumerate(centres_px)
+                    if j != i
+                ):
+                    continue
+                seg = (sx_px * sx, sy_px * sy, ex * sx, ey * sy)
+                if any(_segment_hits_box(seg[:2], seg[2:], b) for b in label_boxes):
+                    continue
+                if any(_segments_cross(seg[:2], seg[2:], s[:2], s[2:]) for s in leaders.values()):
+                    continue
+                best = (cost, box, (float(px * sx), float(cy_px * sy), anchor), seg)
+        return None if best is None else best[1:]
+
+    # Two beside passes. The first keeps labels inside the band (`keepin_*`). The
     # second gives the points it left unlabelled one more chance with the band
-    # lifted, still inside the canvas. On a 2026-11-04 landscape the reference
+    # lifted, still inside the frame. On a 2026-11-04 landscape the reference
     # dot, placed first in the top-right corner, had right, up and both top
     # diagonals outside the band, left and down blocked, and took the one side
     # left, which read as its neighbour's name; the rule against that now
     # refuses it, and this pass gives it the room on the right instead.
-    for kx, ky in ((keepin_x, keepin_y), (view_x * 0.97, view_y * 0.97)):
+    passes: list[Box] = [bounds]
+    if keepin_x is not None or keepin_y is not None:
+        kx = keepin_x if keepin_x is not None else max(-bounds[0], bounds[2])
+        ky = keepin_y if keepin_y is not None else max(-bounds[1], bounds[3])
+        band = (max(-kx, bounds[0]), max(-ky, bounds[1]), min(kx, bounds[2]), min(ky, bounds[3]))
+        passes.insert(0, band)
+    for lim in passes:
         for i in corners + others:
             if i in placements:
                 continue
-            found = _place(i, kx, ky)
+            found = _place(i, lim)
             if found is not None:
-                boxes.append(found[0])
+                label_boxes.append(found[0])
                 placements[i] = found[1]
-    return placements
+    # Then the leader lines, for whatever is still unnamed, in the same order.
+    for i in corners + others:
+        if i in placements:
+            continue
+        led = _place_with_leader(i, bounds)
+        if led is not None:
+            label_boxes.append(led[0])
+            placements[i] = led[1]
+            leaders[i] = led[2]
+    return placements, leaders
+
+
+def label_placements(
+    result: PCAResult,
+    view_x: float,
+    view_y: float,
+    width_px: int = 900,
+    height_px: int = 760,
+    font_px: float = 11.0,
+    keepin_x: float | None = None,
+    keepin_y: float | None = None,
+) -> dict[int, tuple[float, float, str]]:
+    """Greedy de-clutter: choose *where* to put each approach's name.
+
+    For every dot (corner extremes first, then outermost), try eight sides in
+    priority order (right, left, up, down, then the four diagonals) across two
+    concentric rings, and take the first one that clears every dot and every
+    label already placed, with a small breathing gap. First fit rather than best
+    fit: every direction at a given ring already carries the same gap, so "first
+    that clears" already is "closest" — and it means a label defaults to sitting
+    right of its dot, the most legible side, only moving elsewhere when that side
+    is actually blocked. A direction that would flip the label to the other side
+    of an axis from its own dot is skipped outright, so a label never appears to
+    belong to the wrong quadrant. A dot with no free side gets its name a little
+    further out on a leader line (see :func:`label_layout`, which also returns
+    the lines).
+
+    A cardinal placement is edge-anchored, not centred: right/left labels get
+    `start`/`end` so their near edge — not their midpoint — sits the fixed gap
+    away from the dot, which is what keeps that gap looking the same size for a
+    short name and a long one. Up/down and diagonal placements stay centred
+    (`middle`) for up/down. Returns {index: (label_x, label_y, text_anchor)}.
+
+    `view_x` / `view_y` are the half-extents of each axis's domain (they can differ),
+    so the pixel-to-data conversion is correct even when the map is not square.
+    `keepin_x` / `keepin_y`, when given, bound how far a label may stray from the
+    origin in the first pass.
+    """
+    return label_layout(result, view_x, view_y, width_px, height_px, font_px, keepin_x, keepin_y)[0]
 
 
 def _axis_champion(axis_values: np.ndarray, exclude: set[int]) -> int:
@@ -1290,50 +1519,81 @@ def _esc(text: str) -> str:
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def to_svg(
-    result: PCAResult,
-    roles: list[str] | None = None,
-    poles: list[str] | None = None,
-    colors: list[str] | None = None,
-    noun_plural: str = "Approaches",
-    title: str | None = None,
-    attributes: pd.DataFrame | None = None,
-) -> str:
-    """Build a complete, self-contained, interactive SVG document for the map.
+# The pixel size the points' own extent fills, per axis: each axis gets its own
+# scale (a low-variance second axis is not squashed flat), and the frame around
+# them is only the margin the labels and the pole words need. Until 2026-12 the
+# view was twice the largest coordinate on each side, so the points sat in the
+# central half and a band of empty canvas surrounded them.
+_POINTS_W_PX = 860
+_POINTS_H_PX = 620
+_POLE_INSET_PX = 6  # from the frame's edge to the nearest pole word
+_POLE_GAP_PX = 10  # from a pole word to the tip of its axis line
 
-    Elements, bottom to top: a centred dashed cross through the origin (the neutral
-    intersection), every approach coloured by its position (Apple-wheel OKLCH), the
-    four pole words at the axis ends, and labels for the four corner extremes. No
-    frame, spines, ticks, numeric scales, or arrows. Every dot carries a native
-    ``<title>`` tooltip (the criterion values, or role + coordinates as a fallback)
-    and a pure-CSS ``:hover``/``:focus`` lift — no JavaScript, no external renderer.
-    The background is transparent; :func:`render_figures` derives an opaque-white
-    companion for dark surfaces.
 
-    `title` is the fully-localized figure title (e.g. "Voitures dans le quadrant");
-    when omitted it defaults to the English "<plural> in the Quadrant" so direct
-    callers still get a sensible heading.
+@dataclass
+class _Frame:
+    """The geometry of one rendered map, shared by `to_svg` and `assess_layout`.
+
+    Attributes
+    ----------
+    label_font, pole_font, legend_font : int
+        Font sizes in pixels, scaled to the number of options.
+    dot_r : float
+        The dot radius in pixels.
+    fig_w, fig_h : float
+        The plot's size in pixels (the canvas adds padding, title and legend).
+    xlo, xhi, ylo, yhi : float
+        The plot's data bounds; the origin lies inside, not necessarily centred.
+    pole_boxes : dict[str, Box]
+        Each pole word's box in data units, keyed left / right / bottom / top.
+    placements : dict[int, tuple[float, float, str]]
+        Each named option's label anchor (see `label_layout`).
+    leaders : dict[int, Box]
+        The leader line of each name placed away from its dot, in data units.
     """
-    ref = result.reference
-    names = result.names
-    if roles is None:
-        roles = ["best" if n == ref else "competitor" for n in names]
-    if poles is None:
-        poles = _fallback_poles(result.components, result.features)
-    left, right, bottom, top = poles
 
-    if colors is None:
-        colors = gradient_colors(result, roles)
-    n = len(names)
+    label_font: int
+    pole_font: int
+    legend_font: int
+    dot_r: float
+    fig_w: float
+    fig_h: float
+    xlo: float
+    xhi: float
+    ylo: float
+    yhi: float
+    pole_boxes: dict[str, Box]
+    placements: dict[int, tuple[float, float, str]]
+    leaders: dict[int, Box]
 
-    # Per-axis extents so each axis fills its own space: a low-variance axis (e.g.
-    # PC2) is not squashed flat against the cross. Each axis gets its own domain.
-    span_x = float(np.abs(result.scores[:, 0]).max()) or 1.0
-    span_y = float(np.abs(result.scores[:, 1]).max()) or 1.0
-    # Wide margin: the dots (the square hull reaches +/- span) occupy the central
-    # ~half of the view, leaving a broad outer band on every side for the pole words,
-    # so they read clearly outside the cloud rather than crowding the points.
-    view_x, view_y = span_x * 2.0, span_y * 2.0
+    @property
+    def sx(self) -> float:
+        """Pixels per data unit along x."""
+        return self.fig_w / (self.xhi - self.xlo)
+
+    @property
+    def sy(self) -> float:
+        """Pixels per data unit along y."""
+        return self.fig_h / (self.yhi - self.ylo)
+
+
+def _frame(result: PCAResult, poles: list[str]) -> _Frame:
+    """Fit the frame to the points, place the pole words, then every name.
+
+    Parameters
+    ----------
+    result : PCAResult
+        The oriented positioning.
+    poles : list[str]
+        The four pole words, ``[left, right, bottom, top]``.
+
+    Returns
+    -------
+    _Frame
+        Everything `to_svg` draws from, and what `assess_layout` counts.
+    """
+    n = len(result.names)
+    left, right, _bottom, _top = poles
 
     # Sizes adapt to the option count: bigger when few, smaller when many.
     def _scaled(lo: int, hi: int, few: int = 8, many: int = 40) -> int:
@@ -1351,36 +1611,130 @@ def to_svg(
     dot_size = _scaled(90, 240)  # symbol AREA in px^2, matching the old point mark
     dot_r = math.sqrt(dot_size / math.pi)
 
-    # Match the de-clutter geometry to the ACTUAL rendered canvas, so the
-    # pixel->data conversion is right and labels sit close to their dots instead of
-    # being pushed too far vertically.
-    fig_w = 1200
-    fig_h = max(900, 26 * n + 160)
-    # Labels may spill a little past the dot hull (+/- span) but must stay well inside
-    # the outer margin the pole words own; this bound keeps them from wandering out
-    # to the axis ends and colliding with a pole.
-    keepin_x, keepin_y = span_x * 1.35, span_y * 1.35
-    placements = label_placements(
+    # The points' extent, origin included: the cross must stay on the canvas even
+    # in the (centred PCA: impossible, hand-built: possible) case it lies outside.
+    xs, ys = result.scores[:, 0], result.scores[:, 1]
+    x0, x1 = min(float(xs.min()), 0.0), max(float(xs.max()), 0.0)
+    y0, y1 = min(float(ys.min()), 0.0), max(float(ys.max()), 0.0)
+    sx = _POINTS_W_PX / ((x1 - x0) or 1.0)  # pixels per data unit
+    sy = _POINTS_H_PX / ((y1 - y0) or 1.0)
+
+    # Margins, in pixels: room for the wider side pole word beside the extreme
+    # points (the word sits on the horizontal axis, at the frame's edge) and for
+    # a short name to the right of a rightmost dot; above and below, the pole
+    # word's height and two label rows.
+    def word_w(w: str) -> float:
+        """Estimated pole word width in pixels (the 0.58 em the labels use)."""
+        return len(w) * 0.58 * pole_font
+
+    pole_h = 1.15 * pole_font
+    row = 1.3 * label_font
+    mx = max(
+        120.0, _POLE_INSET_PX + max(word_w(left), word_w(right)) + _POLE_GAP_PX + 2 * dot_r + 8
+    )
+    my = _POLE_INSET_PX + pole_h + _POLE_GAP_PX + 2 * row
+    xlo, xhi = x0 - mx / sx, x1 + mx / sx
+    ylo, yhi = y0 - my / sy, y1 + my / sy
+    fig_w, fig_h = _POINTS_W_PX + 2 * mx, _POINTS_H_PX + 2 * my
+
+    # Pole word boxes, in data units: left / right hug the frame's side edges on
+    # the horizontal axis, bottom / top its lower and upper edges on the vertical.
+    inset_x, inset_y = _POLE_INSET_PX / sx, _POLE_INSET_PX / sy
+    half_h = 0.6 * pole_font / sy
+    w_of = {w: word_w(w) / sx for w in poles}
+    pole_boxes = {
+        "left": (xlo + inset_x, -half_h, xlo + inset_x + w_of[left], half_h),
+        "right": (xhi - inset_x - w_of[right], -half_h, xhi - inset_x, half_h),
+        "bottom": (
+            -w_of[poles[2]] / 2,
+            ylo + inset_y,
+            w_of[poles[2]] / 2,
+            ylo + inset_y + pole_h / sy,
+        ),
+        "top": (
+            -w_of[poles[3]] / 2,
+            yhi - inset_y - pole_h / sy,
+            w_of[poles[3]] / 2,
+            yhi - inset_y,
+        ),
+    }
+    # Labels stay two pixels inside the frame, off the pole words, and off the
+    # axis lines (a name struck through by the cross was the 2026-12-06 "marimo").
+    lim = (xlo + 2 / sx, ylo + 2 / sy, xhi - 2 / sx, yhi - 2 / sy)
+    axis_rules = [(xlo, -0.5 / sy, xhi, 0.5 / sy), (-0.5 / sx, ylo, 0.5 / sx, yhi)]
+    placements, leaders = label_layout(
         result,
-        view_x,
-        view_y,
-        width_px=fig_w,
-        height_px=fig_h,
+        (xhi - xlo) / 2,
+        (yhi - ylo) / 2,
+        width_px=round(fig_w),
+        height_px=round(fig_h),
         font_px=label_font,
-        keepin_x=keepin_x,
-        keepin_y=keepin_y,
+        bounds=lim,
+        obstacles=list(pole_boxes.values()),
+        rules=axis_rules,
+    )
+    return _Frame(
+        label_font,
+        pole_font,
+        legend_font,
+        dot_r,
+        fig_w,
+        fig_h,
+        xlo,
+        xhi,
+        ylo,
+        yhi,
+        pole_boxes,
+        placements,
+        leaders,
     )
 
-    # Colour scale follows the map: rows top -> bottom, left -> right within each row,
-    # so if the legend is shown it reads in the same order the eye scans the plot.
-    order = legend_order(result.scores)
 
-    # A label is dropped only when the map is too crowded to place it without
-    # overlapping another. In that case the colour legend earns its keep as the
-    # fallback way to identify those dots. When every dot is labelled in place (the
-    # common case) the legend would just repeat all N names, so it is omitted and the
-    # plot keeps the whole canvas.
-    all_labelled = len(placements) == len(names)
+def to_svg(
+    result: PCAResult,
+    roles: list[str] | None = None,
+    poles: list[str] | None = None,
+    colors: list[str] | None = None,
+    noun_plural: str = "Approaches",
+    title: str | None = None,
+    attributes: pd.DataFrame | None = None,
+) -> str:
+    """Build a complete, self-contained, interactive SVG document for the map.
+
+    Elements, bottom to top: a solid light-grey cross through the origin (the
+    neutral intersection), the leader lines of names placed away from their dots,
+    every approach as a dot (neutral grey, the highlighted roles in colour), the
+    four pole words at the axis ends, and every name. No frame, spines, ticks,
+    numeric scales, arrows, italics, dashes or dots in the lines. Every dot
+    carries a native ``<title>`` tooltip (the criterion values, or role +
+    coordinates as a fallback) and a pure-CSS ``:hover``/``:focus`` lift — no
+    JavaScript, no external renderer. The background is transparent;
+    :func:`render_figures` derives an opaque-white companion for dark surfaces.
+
+    `title` is the fully-localized figure title (e.g. "Voitures dans le quadrant");
+    when omitted it defaults to the English "<plural> in the Quadrant" so direct
+    callers still get a sensible heading.
+    """
+    names = result.names
+    if roles is None:
+        roles = ["best" if nm == result.reference else "competitor" for nm in names]
+    if poles is None:
+        poles = _fallback_poles(result.components, result.features)
+    left, right, bottom, top = poles
+
+    if colors is None:
+        colors = gradient_colors(result, roles)
+    n = len(names)
+
+    fr = _frame(result, poles)
+    label_font, pole_font, legend_font = fr.label_font, fr.pole_font, fr.legend_font
+    placements, leaders = fr.placements, fr.leaders
+
+    # A name is left off the map only when neither its sides nor a leader line
+    # found room. Those few names, and only those, go to a fallback legend; when
+    # every dot is named in place there is no legend at all (it would repeat the
+    # names already printed beside the dots).
+    unplaced = [i for i in legend_order(result.scores) if i not in placements]
 
     # The hover tooltip lists the ORIGINAL criterion values (what the user typed),
     # one line per column, rather than the two abstract PC coordinates: that is what
@@ -1418,47 +1772,46 @@ def to_svg(
     # 160 px "TensorFlow Embedding Projector" ran 10 px past the right edge of
     # the 2026-11 landscape and was clipped. Swatch (24 + 18 px) + name + PAD,
     # names measured with the same 0.58 em estimate the de-clutter uses.
-    widest = max((len(nm) * 0.58 * legend_font for nm in names), default=0.0)
-    LEGEND_W = 0 if all_labelled else max(160, legend_font * 11, math.ceil(24 + 18 + widest + PAD))
+    widest = max((len(names[i]) * 0.58 * legend_font for i in unplaced), default=0.0)
+    LEGEND_W = 0 if not unplaced else max(160, legend_font * 11, math.ceil(24 + 18 + widest + PAD))
+    row_h = legend_font * 1.9
 
     plot_x0 = PAD
     plot_y0 = TITLE_BAND
-    canvas_w = fig_w + 2 * PAD + LEGEND_W
-    canvas_h = fig_h + TITLE_BAND + PAD
-
-    sx = fig_w / (2 * view_x)
-    sy = fig_h / (2 * view_y)
+    canvas_w = fr.fig_w + 2 * PAD + LEGEND_W
+    canvas_h = max(fr.fig_h + TITLE_BAND + PAD, plot_y0 + 28 + len(unplaced) * row_h + PAD)
+    sx, sy = fr.sx, fr.sy
 
     def x_px(dx: float) -> float:
-        """Map a data-space horizontal offset to an SVG pixel x coordinate.
+        """Map a data-space x coordinate to an SVG pixel x coordinate.
 
         Parameters
         ----------
         dx : float
-            Horizontal offset from the plot centre, in data units.
+            Horizontal position, in data units.
 
         Returns
         -------
         float
             Pixel x coordinate on the SVG canvas.
         """
-        return plot_x0 + fig_w / 2 + dx * sx
+        return plot_x0 + (dx - fr.xlo) * sx
 
     def y_px(dy: float) -> float:
-        """Map a data-space vertical offset to an SVG pixel y coordinate.
+        """Map a data-space y coordinate to an SVG pixel y coordinate.
 
         Parameters
         ----------
         dy : float
-            Vertical offset from the plot centre, in data units. Positive
-            is up in data space, so it is subtracted (SVG y grows downward).
+            Vertical position, in data units. Positive is up in data space,
+            so it is measured down from the top bound (SVG y grows downward).
 
         Returns
         -------
         float
             Pixel y coordinate on the SVG canvas.
         """
-        return plot_y0 + fig_h / 2 - dy * sy  # data y is up; SVG y is down
+        return plot_y0 + (fr.yhi - dy) * sy
 
     if title is None:  # direct callers get the English default; localized via i18n
         title = f"{noun_plural} in the Quadrant"
@@ -1478,50 +1831,36 @@ def to_svg(
         "</style>",
     ]
 
-    # -- pole words -------------------------------------------------------- #
-    # Pole words sit far out in the margin, near the axis ends and well beyond the
-    # dot hull (dots reach half the view), so they read as the map's headline rather
-    # than crowding the points. Each hugs its own edge (left/right along the
-    # horizontal, top/bottom centred on the vertical) and points outward.
-    pole_x, pole_y = view_x * 0.92, view_y * 0.92
-    mid_dy = 0.35 * pole_font  # vertical-centre baseline nudge (the "0.35em" trick)
-
-    # -- dashed axis cross ----------------------------------------------------#
-    # Stop each arm well short of its pole word's own footprint (word width for the
-    # horizontal arm, whose text sits on the same y=0 baseline it would otherwise
-    # cross through; font height for the vertical arm, whose text is horizontally
-    # centred ON the line) so the dashes never run through a letter. `0.58*font_px`
-    # is the same average-character-width estimate `label_placements` uses below.
-    gap_px = 10  # breathing room between the line's tip and the word's nearest edge
-    word_w_px = {w: len(w) * 0.58 * pole_font for w in (left, right, top, bottom)}
-    right_edge = min(view_x * 0.98, pole_x - (word_w_px[right] + gap_px) / sx)
-    left_edge = min(view_x * 0.98, pole_x - (word_w_px[left] + gap_px) / sx)
-    top_edge = min(view_y * 0.98, pole_y - (pole_font + gap_px) / sy)
-    bottom_edge = min(view_y * 0.98, pole_y - (pole_font + gap_px) / sy)
+    # -- solid axis cross ---------------------------------------------------- #
+    # Each arm stops `_POLE_GAP_PX` short of its pole word's box, so the line never
+    # runs through a letter. Solid and light: a dotted or dashed rule reads as
+    # "uncertain" or "projected", and this cross is neither.
+    pb = fr.pole_boxes
+    gx, gy = _POLE_GAP_PX / sx, _POLE_GAP_PX / sy
+    axis_style = f'stroke="{PALETTE["axis"]}" stroke-width="1"'
     parts.append(
-        f'<line x1="{x_px(-left_edge):.1f}" y1="{y_px(0):.1f}" x2="{x_px(right_edge):.1f}" y2="{y_px(0):.1f}" '
-        f'stroke="{PALETTE["axis"]}" stroke-width="1.2" stroke-dasharray="2,4"/>'
+        f'<line x1="{x_px(pb["left"][2] + gx):.1f}" y1="{y_px(0):.1f}" '
+        f'x2="{x_px(pb["right"][0] - gx):.1f}" y2="{y_px(0):.1f}" {axis_style}/>'
     )
     parts.append(
-        f'<line x1="{x_px(0):.1f}" y1="{y_px(-bottom_edge):.1f}" x2="{x_px(0):.1f}" y2="{y_px(top_edge):.1f}" '
-        f'stroke="{PALETTE["axis"]}" stroke-width="1.2" stroke-dasharray="2,4"/>'
+        f'<line x1="{x_px(0):.1f}" y1="{y_px(pb["bottom"][3] + gy):.1f}" '
+        f'x2="{x_px(0):.1f}" y2="{y_px(pb["top"][1] - gy):.1f}" {axis_style}/>'
     )
 
-    def pole_label(dx: float, dy: float, text: str, anchor: str, y_nudge: float, which: str) -> str:
+    # -- pole words ---------------------------------------------------------- #
+    # Roman, not italic: the suite sets Roboto in its regular and bold weights
+    # only. Each word hugs its own edge of the frame and reads outward.
+    def pole_label(x: float, y: float, text: str, anchor: str, which: str) -> str:
         """Render one axis pole word as an SVG ``<text>`` element.
 
         Parameters
         ----------
-        dx : float
-            Horizontal offset from the plot centre, in data units.
-        dy : float
-            Vertical offset from the plot centre, in data units.
+        x, y : float
+            The text anchor point and baseline, in SVG pixels.
         text : str
             Pole word to display (e.g. the axis's "left" or "top" label).
         anchor : str
             SVG ``text-anchor`` value (``"start"``, ``"middle"`` or ``"end"``).
-        y_nudge : float
-            Extra pixel offset added to the baseline for vertical centring.
         which : str
             Pole identity (``"left"``, ``"right"``, ``"top"`` or ``"bottom"``),
             written to the ``data-pole`` attribute so the GUI can target this
@@ -1535,27 +1874,38 @@ def to_svg(
         # `data-pole` names this text node for the GUI: renaming a pole edits this
         # exact element's textContent client-side, no re-render round trip.
         return (
-            f'<text data-pole="{which}" x="{x_px(dx):.1f}" y="{y_px(dy) + y_nudge:.1f}" '
-            f'font-size="{pole_font}" font-style="italic" fill="#6E6E73" '
+            f'<text data-pole="{which}" x="{x:.1f}" y="{y:.1f}" '
+            f'font-size="{pole_font}" fill="#6E6E73" '
             f'text-anchor="{anchor}">{_esc(text)}</text>'
         )
 
-    parts.append(pole_label(pole_x, 0.0, right, "end", mid_dy, "right"))
-    parts.append(pole_label(-pole_x, 0.0, left, "start", mid_dy, "left"))
+    mid_dy = 0.35 * pole_font  # vertical-centre baseline nudge (the "0.35em" trick)
+    parts.append(pole_label(x_px(pb["right"][2]), y_px(0) + mid_dy, right, "end", "right"))
+    parts.append(pole_label(x_px(pb["left"][0]), y_px(0) + mid_dy, left, "start", "left"))
+    # Top word: the baseline sits one cap height (about 0.85 em with the leading)
+    # under the box's top; bottom word: its descenders (about 0.25 em) above the
+    # box's bottom.
+    parts.append(pole_label(x_px(0), y_px(pb["top"][3]) + 0.85 * pole_font, top, "middle", "top"))
     parts.append(
-        pole_label(0.0, pole_y, top, "middle", -0.21 * pole_font, "top")
-    )  # "bottom" baseline
-    parts.append(
-        pole_label(0.0, -pole_y, bottom, "middle", 0.8 * pole_font, "bottom")
-    )  # "top" baseline
+        pole_label(x_px(0), y_px(pb["bottom"][1]) - 0.25 * pole_font, bottom, "middle", "bottom")
+    )
 
-    # -- dots (every approach coloured by position) ------------------------- #
+    # -- leader lines, under the dots so each starts cleanly at its rim -------- #
+    for i in sorted(leaders):
+        lx0, ly0, lx1, ly1 = leaders[i]
+        parts.append(
+            f'<line class="sp-leader" x1="{x_px(lx0):.1f}" y1="{y_px(ly0):.1f}" '
+            f'x2="{x_px(lx1):.1f}" y2="{y_px(ly1):.1f}" '
+            f'stroke="{PALETTE["leader"]}" stroke-width="0.8"/>'
+        )
+
+    # -- dots and names ------------------------------------------------------ #
     label_dy = 0.35 * label_font
     for i, ((x, y), nm, r, c) in enumerate(zip(result.scores, names, roles, colors, strict=False)):
         cx, cy = x_px(x), y_px(y)
         parts.append(
             f'<g class="sp-dot" tabindex="0" role="img" aria-label="{_esc(tooltip_text(nm, r, x, y))}">'
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{dot_r:.2f}" fill="{c}" '
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{fr.dot_r:.2f}" fill="{c}" '
             f'stroke="white" stroke-width="1" opacity="0.95"/>'
             f"<title>{_esc(tooltip_text(nm, r, x, y))}</title>"
             f"</g>"
@@ -1564,22 +1914,24 @@ def to_svg(
             lx, ly, anchor = placements[i]
             # data-placed: the name sits where its dot's coordinates put it,
             # not on a row, so two names a few pixels apart in height are a
-            # coincidence of the scores, not a missed baseline.
+            # coincidence of the scores, not a missed baseline. A highlighted
+            # role's name is bold, so the coloured dot and its name read as one.
+            weight = ' font-weight="700"' if r != "competitor" else ""
             parts.append(
-                f'<text x="{x_px(lx):.1f}" y="{y_px(ly) + label_dy:.1f}" font-size="{label_font}" '
-                f'fill="{PALETTE["label"]}" text-anchor="{anchor}" data-placed="data">{_esc(nm)}</text>'
+                f'<text x="{x_px(lx):.1f}" y="{y_px(ly) + label_dy:.1f}" font-size="{label_font}"'
+                f'{weight} fill="{PALETTE["label"]}" text-anchor="{anchor}" '
+                f'data-placed="data">{_esc(nm)}</text>'
             )
 
-    # -- fallback legend, only when crowding dropped some in-place labels --- #
-    if not all_labelled:
-        leg_x = plot_x0 + fig_w + 24
+    # -- fallback legend, only for the names left off the map ----------------- #
+    if unplaced:
+        leg_x = plot_x0 + fr.fig_w + 24
         leg_y = plot_y0 + 8
         parts.append(
             f'<text x="{leg_x:.1f}" y="{leg_y:.1f}" font-size="{legend_font}" font-weight="700" '
             f'fill="{PALETTE["label"]}">{_esc(noun_plural)}</text>'
         )
-        row_h = legend_font * 1.9
-        for row, i in enumerate(order):
+        for row, i in enumerate(unplaced):
             ry = leg_y + 20 + row * row_h
             parts.append(
                 f'<circle cx="{leg_x + 6:.1f}" cy="{ry - legend_font * 0.35:.1f}" r="6" '
@@ -1592,7 +1944,7 @@ def to_svg(
 
     # -- title --------------------------------------------------------------- #
     parts.append(
-        f'<text x="{plot_x0 + fig_w / 2:.1f}" y="{TITLE_Y}" font-size="18" font-weight="bold" '
+        f'<text x="{plot_x0 + fr.fig_w / 2:.1f}" y="{TITLE_Y}" font-size="18" font-weight="700" '
         f'fill="#000" text-anchor="middle">{_esc(title)}</text>'
     )
 
@@ -1759,7 +2111,9 @@ def assess_layout(pos: Positioning, *, crowding: float = 0.045) -> dict:
     -------
     dict
         ``{"leader_top_right": bool, "readable": bool, "axis_labels_visible":
-        bool, "notes": str}``, the notes localized to ``pos.lang``.
+        bool, "unlabelled": list[str], "notes": str}``, the notes localized to
+        ``pos.lang``. `readable` is False when two dots sit on top of each other
+        or when a name found no place on the map (listed in `unlabelled`).
     """
     strings = i18n(pos.lang)
     coords = pos.coords
@@ -1790,13 +2144,24 @@ def assess_layout(pos: Positioning, *, crowding: float = 0.045) -> dict:
             for b in range(a + 1, len(names)):
                 if float(np.linalg.norm(unit[a] - unit[b])) < crowding:
                     crowded_pairs.append(f"{names[a]} / {names[b]}")
-    readable = not crowded_pairs
+
+    # Every point must carry its name, beside its dot or on a leader line: lay
+    # the map out exactly as `to_svg` does and list the names it could not place
+    # (they would only reach the reader through the fallback legend).
+    poles = list(pos.poles) if len(pos.poles) == 4 else None
+    if poles is None:
+        poles = _fallback_poles(pos.result.components, pos.result.features)
+    placed = _frame(pos.result, [str(p) for p in poles]).placements
+    unlabelled = [nm for i, nm in enumerate(pos.result.names) if i not in placed]
+    readable = not crowded_pairs and not unlabelled
 
     notes = []
     if not leader_top_right:
         notes.append(strings["check_leader_not_top_right"].format(leader=leader or "?"))
     if not poles_visible:
         notes.append(strings["check_poles_missing"])
+    if unlabelled:
+        notes.append(strings["check_unlabelled"].format(names=", ".join(unlabelled)))
     if crowded_pairs:
         notes.append(strings["check_crowded"].format(pairs=", ".join(crowded_pairs)))
 
@@ -1804,6 +2169,7 @@ def assess_layout(pos: Positioning, *, crowding: float = 0.045) -> dict:
         "leader_top_right": leader_top_right,
         "readable": readable,
         "axis_labels_visible": poles_visible,
+        "unlabelled": unlabelled,
         "notes": " ".join(notes) if notes else strings["check_ok"],
     }
 

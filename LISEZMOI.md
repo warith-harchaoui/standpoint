@@ -350,13 +350,15 @@ ex. `Price (↓)` ou listez-la dans `--lower`.
    sur chaque axe, plutôt qu'à l'écart toute seule.
 4. Étiqueter. Les quatre options mises en avant (leader, plus faible et les deux
    concurrents les plus proches des pôles haut et droit) découlent directement de la
-   géométrie de la carte. Chaque option prend sa propre couleur selon sa position.
+   géométrie de la carte. Toutes les autres options sont du même gris neutre : une
+   couleur signale toujours un rôle.
    Un modèle local lit les loadings et nomme les quatre extrémités d'axes, comme des
    qualités positives, dans la langue de vos colonnes (anglais, français, espagnol).
 
-La figure se limite à une croix pointillée pour les axes, les mots-pôles aux
-extrémités, des étiquettes seulement là où elles rentrent et une légende pour le
-reste.
+La figure se limite à une croix gris clair en trait plein pour les axes, aux
+mots-pôles aux extrémités et à chaque nom à côté de son point, ou un peu plus
+loin au bout d'un fin trait plein quand le point est pris dans un amas. Une légende
+n'apparaît que pour un nom qui ne trouve aucune place, et ne liste que ceux-là.
 
 ![Voitures électriques, une entrée française donne un titre et des axes en français](https://raw.githubusercontent.com/warith-harchaoui/standpoint/main/examples/voitures_electriques.png)
 
