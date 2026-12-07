@@ -356,9 +356,9 @@ ex. `Price (↓)` ou listez-la dans `--lower`.
    qualités positives, dans la langue de vos colonnes (anglais, français, espagnol).
 
 La figure se limite à une croix gris clair en trait plein pour les axes, aux
-mots-pôles aux extrémités et à chaque nom à côté de son point, ou un peu plus
-loin au bout d'un fin trait plein quand le point est pris dans un amas. Une légende
-n'apparaît que pour un nom qui ne trouve aucune place, et ne liste que ceux-là.
+mots-pôles aux extrémités et à chaque nom placé à côté de son point. Quand le
+point est pris dans un amas, son nom s'écarte au bout d'un fin trait plein. Une légende
+n'apparaît que pour un nom qui ne trouve aucune place ; elle ne liste que ceux-là.
 
 ![Voitures électriques, une entrée française donne un titre et des axes en français](https://raw.githubusercontent.com/warith-harchaoui/standpoint/main/examples/voitures_electriques.png)
 
