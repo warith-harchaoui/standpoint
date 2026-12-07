@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-07
+
 ### Added
 
 - Every command line ends its `--help` on one line, after a blank one: `⭐️ on GitHub: https://github.com/warith-harchaoui/standpoint`. A test checks it for each console script. README.md and LISEZMOI.md carry one invitation to star the repository, right after the paragraph that says what the tool does.
@@ -19,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`--help` survives a redirected Windows console.** Redirected on Windows (`--help > help.txt`, a CI log), stdout takes the cp1252 code page, which has neither ⭐️ nor →, so the last line of the help killed the command with a `UnicodeEncodeError`. stdout and stderr now print `?` for a character the code page lacks; a test replays the `--help` of each console script on a cp1252 stream.
 - Every point carries its name. A name that cannot sit beside its dot goes a little further out, tied to it by a thin solid leader line that crosses no other dot, name or line; names never cross the axis cross. The 2026-12-06 landscape left PyGWalker, marimo and Apache Superset unnamed and printed "Observable Framework" far from its dot; the bottom sides of a dot also sat a full line further away than the top ones. The fallback legend now appears only for a name that finds no room at all, and lists only those names.
 - `--check` lays the map out as the figure does and reports `readable: False` with the names it could not place (`unlabelled` in the verdict).
 - The fallback legend of a crowded map is as wide as its longest name: at a fixed 160 px, "TensorFlow Embedding Projector" ran past the right edge of the canvas and was clipped. The names placed beside their dots carry `data-placed="data"`, so a figure checker reads them as placed by the scores, not as a row that missed its baseline.
