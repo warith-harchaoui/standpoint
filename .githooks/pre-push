@@ -8,6 +8,9 @@
 # already documents (ruff check, ruff format --check, the full pytest suite)
 # so the two never drift apart.
 set -euo pipefail
+
+# Credentials first: cheap, and a leak cannot be taken back once pushed.
+"$(git rev-parse --show-toplevel)/.githooks/secret-scan" || exit 1
 cd "$(git rev-parse --show-toplevel)"
 scripts/check.sh
 
