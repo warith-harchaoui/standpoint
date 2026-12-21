@@ -36,10 +36,30 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def _ensure_model() -> None:
-    """Pull the engine's resolved VLM if it is not installed. Raise if the backend is down."""
+    """Pull the engine's resolved VLM if it is not installed. Raise if the backend is down.
+
+    Only an Ollama backend can pull. Any other backend is an OpenAI-compatible server
+    the user chose and runs: probe its ``/v1/models`` with a short timeout, so a server
+    that is down fails the guard in seconds instead of sending ``ollama.pull`` after a
+    model Ollama has never heard of (fourteen 600 s timeouts on 2026-12-21).
+    """
+    backend, base_url, model = beh.model_for(sp.engine(), "vlm")
+    if backend != "ollama":
+        import json
+        import urllib.request
+
+        url = base_url.rstrip("/") + "/v1/models"
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                listed = [m.get("id") or m.get("name") for m in json.load(resp).get("data", [])]
+        except OSError as exc:
+            raise RuntimeError(f"{backend} server at {base_url} is unreachable: {exc}") from exc
+        if model not in listed:
+            raise RuntimeError(f"{backend} server at {base_url} does not serve {model}")
+        return
+
     import ollama
 
-    model = beh.model_for(sp.engine(), "vlm")[2]  # (backend, base_url, model)
     models = ollama.list().get("models", [])
     names = [getattr(m, "model", None) or m.get("model", "") for m in models]
     if model not in names:
