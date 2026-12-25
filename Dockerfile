@@ -34,7 +34,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 # Then the package itself with the server surfaces (FastAPI + MCP). Deps already
-# satisfied above; this layer just adds fastapi / uvicorn / fastapi-mcp and standpoint.
+# satisfied above; this layer just adds fastapi / uvicorn / fastmcp and standpoint.
 COPY pyproject.toml README.md LICENSE ./
 COPY standpoint ./standpoint
 RUN pip install --no-cache-dir ".[mcp]"

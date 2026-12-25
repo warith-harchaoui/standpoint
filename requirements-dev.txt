@@ -8,7 +8,7 @@
 # pyproject.toml, not this file, to change what installs. The heavier, opt-in
 # bits stay out of here:
 #   - DeepEval (tests/test_eval.py)      -> pip install ".[eval]"   (needs Ollama)
-#   - fastapi-mcp (tests/test_mcp.py)    -> pip install ".[mcp]"
+#   - fastmcp (tests/test_mcp.py)    -> pip install ".[mcp]"
 #   - Playwright (tests/test_gui_e2e.py) -> pip install playwright && playwright install chromium
 -e .[dev,gui]
 ruff==0.15.21
