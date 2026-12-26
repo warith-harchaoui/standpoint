@@ -1456,8 +1456,18 @@ def axis_poles(result: PCAResult, model: str | None = None, lang: str | None = N
         raw = [str(data.get(k, "")) for k in ("left", "right", "bottom", "top")]
         # Clean, de-duplicate, and reject antonym/shared-word pairs.
         return finalize_poles(raw, fallback_poles)
-    except Exception:  # backend unreachable / model absent / bad JSON
-        logger.error("axis naming: LLM unavailable; the local model is required")
+    except Exception as exc:  # backend unreachable / model absent / bad JSON
+        # Name the model that was called and the way out: the bare "LLM
+        # unavailable" left a newcomer waiting two minutes with no next step.
+        try:
+            tag = model or (engine().get("vlm") or {}).get("model") or "?"
+        except Exception:  # noqa: BLE001 - the engine itself may be what failed
+            tag = model or "?"
+        logger.error(
+            f"axis naming: the local model {tag!r} did not answer ({exc}); "
+            "the local model is required. Start its server, or pass "
+            "--model <smaller tag> (model= in Python)."
+        )
         raise
 
 

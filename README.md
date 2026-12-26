@@ -219,6 +219,23 @@ standpoint --help                                               # confirms the C
 ## Quick start
 
 ```bash
+# The example table ships in the repository, not in the PyPI package: write it here.
+mkdir -p examples
+cat > examples/programming_languages.csv <<'CSV'
+Programming Language,Performance,Ease of Learning,Ecosystem,Concurrency,Type Safety,Job Market,Tooling
+Python,2,5,5,2,2,5,4
+Rust,5,2,3,5,5,3,4
+Go,4,4,4,5,4,4,4
+JavaScript,3,4,5,3,2,5,3
+TypeScript,3,3,5,3,4,5,4
+Java,4,3,5,4,4,5,5
+C++,5,1,4,4,3,4,3
+C#,4,3,4,4,4,4,5
+Ruby,2,4,3,2,2,3,3
+Kotlin,4,3,4,4,4,3,4
+Swift,4,3,3,4,4,3,4
+Elixir,3,3,2,5,3,2,3
+CSV
 standpoint examples/programming_languages.csv --outdir out
 # without installing: python3 -m standpoint examples/programming_languages.csv --outdir out
 ```
