@@ -435,7 +435,7 @@ respectant `STANDPOINT_HOST` / `STANDPOINT_PORT`.
 
 ```bash
 standpoint-gui     # Standpoint GUI -> http://127.0.0.1:8000/gui  (Ctrl-C to stop)
-standpoint-mcp     # Standpoint API + MCP -> http://127.0.0.1:8000  (MCP at /mcp)
+standpoint-mcp     # Standpoint API + MCP -> http://127.0.0.1:8011  (MCP at /mcp)
 ```
 
 `GET /api/example` sert les tableaux suivis, de sorte que la grille du navigateur

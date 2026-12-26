@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> None:
 
     @click.command(context_settings={"help_option_names": ["-h", "--help"]})
     @click.option("--host", envvar="STANDPOINT_HOST", default="127.0.0.1", show_default=True)
-    @click.option("--port", envvar="STANDPOINT_PORT", default=8000, type=int, show_default=True)
+    @click.option("--port", envvar="STANDPOINT_PORT", default=8011, type=int, show_default=True)
     def serve(host: str, port: int) -> None:
         """Serve the Standpoint API and its MCP endpoint (/mcp)."""
         import uvicorn

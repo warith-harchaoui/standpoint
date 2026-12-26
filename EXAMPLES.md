@@ -427,7 +427,7 @@ The same `positioning()` pipeline, three more doors. All three come from the
 
 ```bash
 standpoint-gui     # Standpoint GUI -> http://127.0.0.1:8000/gui  (Ctrl-C to stop)
-standpoint-mcp     # Standpoint API + MCP -> http://127.0.0.1:8000  (MCP at /mcp)
+standpoint-mcp     # Standpoint API + MCP -> http://127.0.0.1:8011  (MCP at /mcp)
 ```
 
 `GET /api/example` serves the tracked tables, so the browser grid is seeded from
