@@ -57,8 +57,9 @@ import yaml
 from best_engine_ai_helper import llm
 from langdetect import DetectorFactory
 from langdetect import detect as _langdetect
-from sklearn.decomposition import PCA
-from sklearn.preprocessing import StandardScaler
+
+# scikit-learn is imported inside prepare() and analyze(), the two places that
+# use it: loading it took half of `standpoint --help`'s 20 s.
 
 DetectorFactory.seed = 0  # deterministic language detection
 
@@ -396,6 +397,8 @@ def prepare(df: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
     so each must get an equal say. A criterion with a larger numeric spread would
     otherwise dominate the components purely because of its units.
     """
+    from sklearn.preprocessing import StandardScaler
+
     x = StandardScaler().fit_transform(impute(df).to_numpy(dtype=float))
     return x, list(df.columns)
 
@@ -487,6 +490,8 @@ def analyze(
     if lower:
         signed[list(lower)] = -signed[list(lower)]  # flip so higher is better
     x, features = prepare(signed)
+
+    from sklearn.decomposition import PCA
 
     pca = PCA(n_components=2)
     scores = pca.fit_transform(x)  # (n, 2) in original PC frame

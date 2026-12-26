@@ -44,3 +44,13 @@ def test_a_silent_model_is_named_with_the_way_out(monkeypatch, caplog) -> None:
         sp.axis_poles(result, model="tiny-model:1b")
     message = caplog.text
     assert "'tiny-model:1b'" in message and "--model" in message and "timed out" in message
+
+
+def test_help_does_not_load_scikit_learn() -> None:
+    """scikit-learn took half of the 20 s ``standpoint --help`` used to cost."""
+    import subprocess
+    import sys
+
+    code = "import sys, standpoint.cli; print('sklearn' in sys.modules)"
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
+    assert proc.stdout.strip() == "False", proc.stderr
