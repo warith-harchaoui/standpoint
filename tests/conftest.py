@@ -54,7 +54,8 @@ def _ensure_model() -> None:
                 listed = [m.get("id") or m.get("name") for m in json.load(resp).get("data", [])]
         except OSError as exc:
             raise RuntimeError(f"{backend} server at {base_url} is unreachable: {exc}") from exc
-        if model not in listed:
+        # Ollama's OpenAI surface lists an untagged model as "name:latest".
+        if model not in listed and f"{model}:latest" not in listed:
             raise RuntimeError(f"{backend} server at {base_url} does not serve {model}")
         return
 
