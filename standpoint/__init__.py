@@ -2820,6 +2820,10 @@ class Positioning:
     noun_plural: str = "Approaches"
     title: str = "Approaches in the Quadrant"  # fully-localized figure title
     lang: str = "en"  # the language every naming call above was localized to
+    # The model tag the poles and the noun were named with; every later model
+    # call (the written analysis in `to_markdown` and `export`) asks it too.
+    # None means the one resolved in the engine.
+    model: str | None = None
 
     @property
     def coords(self) -> pd.DataFrame:
@@ -2868,6 +2872,7 @@ class Positioning:
             self.axis_names,
             lang=self.lang,
             title=self.title,
+            model=self.model,
         )
 
     def figure(self, stem: str) -> list[str]:
@@ -2889,6 +2894,7 @@ class Positioning:
             noun_plural=self.noun_plural,
             title=self.title,
             lang=self.lang,
+            model=self.model,
         )
 
 
@@ -2908,8 +2914,11 @@ def positioning(
     is better (also picked up from ``(↓)`` header markers). `top` / `right` force a
     named option into the top-pole / right-pole highlight (see `assign_roles`).
     `lang` forces the output language (one of `SUPPORTED_LANGS`); left `None` it is
-    detected from the column names. Returns a `Positioning` with `.coords`,
-    `.loadings`, `.axes`, `.to_svg()`, `.to_yaml()`, `.export()`.
+    detected from the column names. `model` forces a model tag for every model
+    call, the ones made here and the written analysis that `.to_markdown()` and
+    `.export()` ask for later; `None` uses the one resolved in the engine.
+    Returns a `Positioning` with `.coords`, `.loadings`, `.axes`, `.to_svg()`,
+    `.to_yaml()`, `.export()`.
 
     >>> pos = positioning("examples/programming_languages.csv")
     >>> pos.export("out")
@@ -2943,6 +2952,7 @@ def positioning(
         plural,
         title,
         lang,
+        model,
     )
 
 

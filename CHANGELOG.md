@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The written analysis asks the model the caller chose.** `positioning(model=...)` named the poles and the noun with that model, but `Positioning` did not keep it, so `to_markdown()` and `export()` wrote the analysis with the default model. The same fault reached `run(model=...)` and `standpoint --model`: on a machine without the default model, the analysis came back empty after a timeout. `Positioning` now stores the model in a `model` field, `None` by default, which every later model call reads. A test with no model server records the model of each call through a fake transport and fails on the old code.
 - **The quick start runs as written.** The example table lives in the repository but not in the PyPI package. The quick start now writes it with a shell heredoc. A test keeps that copy identical to the file.
 - **`standpoint-mcp` without its extra prints one line.** A missing extra ended in a traceback that buried the install command. The command, `--help` included, now prints that command (`pip install "standpoint[mcp]"`) on one line and exits 1. A library import of the module raises `ImportError` as before.
 
