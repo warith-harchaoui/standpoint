@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`standpoint-mcp` listens on port 8011 by default, instead of 8000.** Nine bricks of the suite shared port 8000, so no two of them ran side by side. The suite's Code Mode gateway, one MCP endpoint in front of every running brick, found none of them to reach. `--port` and `STANDPOINT_PORT` choose another port as before.
+- **`standpoint --help` no longer loads scikit-learn.** It is imported inside `prepare()` and `analyze()`, its only users, so the import takes 3.1 s instead of 12.5 s on a loaded machine.
+- **A silent local model is named in the error.** Axis naming logged "LLM unavailable" alone. It now logs the model it called with the error, then the way out: start the model's server, or pass a smaller tag to `--model` (`model=` in Python).
+- **The Windows console fix comes from os-helper.** The cp1252 fix of the previous release now calls os-helper's `console_never_refuses_a_character()` in place of a local copy of that function. os-helper 4.3.0 is the new minimum.
+- **The floor of best-engine-ai-helper rises to 1.14.2.** Release 1.14.1 pins `mcp<2`, which fastmcp 4 contradicts. With both requested, pip fell back in silence on an older best-engine-ai-helper.
+- **The MCP (Model Context Protocol) surface runs on FastMCP.** Installing the `[mcp]` extra now pulls `fastmcp` in place of `fastapi-mcp` and its `mcp<2` cap, which clashed with every package needing version 2 of the `mcp` library. Python 3.11 and later get fastmcp 4, built on `mcp` 2.x, while Python 3.10 gets fastmcp 3, which stays on `mcp` 1.x. Every HTTP route is published as a tool at the same `/mcp` path, as before.
+
+### Fixed
+
+- **The quick start runs as written.** The example table lives in the repository but not in the PyPI package. The quick start now writes it with a shell heredoc. A test keeps that copy identical to the file.
+- **`standpoint-mcp` without its extra prints one line.** A missing extra ended in a traceback that buried the install command. The command, `--help` included, now prints that command (`pip install "standpoint[mcp]"`) on one line and exits 1. A library import of the module raises `ImportError` as before.
+
 ## [0.14.0] - 2026-12-07
 
 ### Added

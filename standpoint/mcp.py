@@ -4,7 +4,7 @@ A thin adapter that exposes the FastAPI app from :mod:`standpoint.api` as MCP to
 so any MCP-aware host (an agent runtime, an IDE integration, a custom shell) can call
 ``position`` (turn a comparison table into a labelled 2D positioning map plus a
 written analysis) as a first-class tool. It uses `fastmcp`
-(https://github.com/tadata-org/fastmcp): one wrapper publishes the whole existing
+(https://github.com/PrefectHQ/fastmcp): one wrapper publishes the whole existing
 HTTP surface, so the routes are never duplicated.
 
 Install the extra to pull in ``fastmcp``::
