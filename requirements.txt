@@ -6,6 +6,6 @@ resvg-py>=0.3              # rasterise the hand-authored SVG to PNG
 PyYAML>=6.0               # YAML deliverable + i18n prompt templates
 langdetect>=1.0.9        # detect the table's language from its column names
 os-helper>=4.3.0,<5      # shared locale loader (osh.Locales) for locales/i18n.yaml
-best-engine-ai-helper>=1.6.1,<2   # resolves + calls the local LLM for axis names and analysis
+best-engine-ai-helper>=1.14.2,<2   # resolves + calls the local LLM for axis names and analysis
 click>=8.1,<9            # the `standpoint` command line
 
