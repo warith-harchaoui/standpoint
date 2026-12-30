@@ -14,6 +14,7 @@ Warith HARCHAOUI <warithmetics@deraison.ai>
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import subprocess
 import sys
@@ -33,6 +34,10 @@ def _scripts() -> list[tuple[str, str]]:
 
 @pytest.mark.parametrize(("name", "module", "func"), _scripts())
 def test_the_command_answers_help(name: str, module: str, func: str) -> None:
+    # Without the [mcp] extra, standpoint-mcp exits on purpose with the install
+    # line; a CI job that installs only [dev,gui] has nothing to ask it.
+    if module == "standpoint.mcp" and importlib.util.find_spec("fastmcp") is None:
+        pytest.skip('standpoint-mcp needs the [mcp] extra: pip install "standpoint[mcp]"')
     code = f"import sys; from {module} import {func}; sys.argv[0] = {name!r}; {func}()"
     proc = subprocess.run(
         [sys.executable, "-c", code, "--help"],
