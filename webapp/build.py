@@ -229,8 +229,54 @@ def compose_index(base_url: str, *, gated: bool = True, llm_server: dict | None 
         anchor,
         tracker + server + '<script src="./backend-pyodide.js"></script>\n' + anchor,
     )
+    html = self_host_styles(html)
     (DIST / "index.html").write_text(html, encoding="utf-8")
     print("index.html composed")
+
+
+# What GUI_HTML loads from third parties before its first paint, for the localhost
+# server GUI. The static build serves both from its own folder instead (see
+# webapp/style/): no connection to three other hosts on a phone before the page
+# shows, and no Tailwind compiler running in every visitor's browser.
+_GOOGLE_FONTS = (
+    '  <link rel="preconnect" href="https://fonts.googleapis.com" />\n'
+    '  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n'
+    '  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;800'
+    '&family=Roboto+Serif:wght@400;500;600&family=Roboto+Mono&display=swap" rel="stylesheet" />\n'
+)
+_TAILWIND_CDN = '  <script src="https://cdn.tailwindcss.com"></script>\n'
+
+
+def self_host_styles(html: str) -> str:
+    """Swap the Google Fonts sheet and the Tailwind CDN for the files of webapp/style/.
+
+    The compiled Tailwind sheet goes at the END of <head>, where the CDN
+    injected its rules: utilities keep winning over the page's own <style>
+    on equal specificity, exactly as before.
+    """
+    for block in (_GOOGLE_FONTS, _TAILWIND_CDN):
+        if html.count(block) != 1:
+            raise SystemExit(
+                "GUI_HTML <head> changed: update _GOOGLE_FONTS / _TAILWIND_CDN in build.py"
+            )
+    html = html.replace(
+        _GOOGLE_FONTS, '  <link rel="stylesheet" href="./static/style/roboto.css" />\n', 1
+    )
+    html = html.replace(_TAILWIND_CDN, "", 1)
+    return html.replace(
+        "</head>", '  <link rel="stylesheet" href="./static/style/tailwind.css" />\n</head>', 1
+    )
+
+
+def copy_styles(dist: Path) -> None:
+    """Copy webapp/style/ (compiled Tailwind, Roboto sheet and fonts) to <dist>/static/style/."""
+    dst = dist / "static" / "style"
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True)
+    shutil.copy2(WEBAPP / "style" / "tailwind.css", dst / "tailwind.css")
+    shutil.copy2(WEBAPP / "style" / "roboto.css", dst / "roboto.css")
+    shutil.copytree(WEBAPP / "style" / "fonts", dst / "fonts")
 
 
 def copy_assets(wheel_names: list[str]) -> None:
@@ -286,6 +332,8 @@ def copy_assets(wheel_names: list[str]) -> None:
             if not variant.exists():
                 shutil.copy2(examples_dst / f"{base_id}.csv", variant)
 
+    # After the static/ rebuild above, which would wipe it.
+    copy_styles(DIST)
     print("assets copied")
 
 

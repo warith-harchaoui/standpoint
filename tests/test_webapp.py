@@ -149,3 +149,37 @@ def test_gate_landing_keeps_consent_honeypot_and_seo_anchor() -> None:
     assert 'name="consent"' in landing, "GDPR consent checkbox removed"
     assert 'name="website"' in landing, "bot honeypot field removed"
     assert "gate/access.php" in landing, "form no longer posts to the gate"
+
+
+@pytest.fixture(scope="module")
+def build() -> ModuleType:
+    """webapp/build.py, imported by path (it is a script, not a package module)."""
+    return _load("_test_webapp_build", _WEBAPP / "build.py")
+
+
+def test_static_build_loads_no_third_party_style_before_first_paint(build: ModuleType) -> None:
+    from standpoint.webgui import GUI_HTML
+
+    html = build.self_host_styles(GUI_HTML)
+    head = html.split("</head>", 1)[0]
+    assert "cdn.tailwindcss.com" not in html
+    assert "fonts.googleapis.com" not in head and "fonts.gstatic.com" not in head
+    assert './static/style/roboto.css"' in head
+    # last in <head>, where the CDN injected its rules: utilities still win over the page's <style>
+    assert head.rstrip().endswith('<link rel="stylesheet" href="./static/style/tailwind.css" />')
+
+
+def test_self_host_styles_refuses_a_head_it_does_not_recognise(build: ModuleType) -> None:
+    with pytest.raises(SystemExit):
+        build.self_host_styles("<html><head></head></html>")
+
+
+def test_every_font_the_roboto_sheet_names_is_shipped() -> None:
+    import re
+
+    sheet = (_WEBAPP / "style" / "roboto.css").read_text()
+    names = re.findall(r"url\((fonts/[^)]+)\)", sheet)
+    assert names, "roboto.css names no font file"
+    missing = [n for n in names if not (_WEBAPP / "style" / n).is_file()]
+    assert not missing, f"fonts named by roboto.css but absent: {missing}"
+    assert (_WEBAPP / "style" / "tailwind.css").stat().st_size > 1000
