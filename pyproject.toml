@@ -20,8 +20,9 @@ dependencies = [
     "langdetect>=1.0.9",
     # The shared locale loader (`osh.Locales`) that reads locales/i18n.yaml.
     # Previously arrived transitively through best-engine-ai-helper; the code
-    # imports it by name now, so it is declared by name.
-    "os-helper>=4.3.0",
+    # imports it by name now, so it is declared by name. Floor 5.0.0 for
+    # copy_directory() and http_request(), which the web build calls.
+    "os-helper>=5.0.0",
     # Floor 1.14.2: older releases pin mcp<2, which fastmcp 4 cannot share.
     "best-engine-ai-helper>=1.14.2",
     # The command line is click-built and not optional: one door, always there.

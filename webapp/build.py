@@ -87,10 +87,10 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import click
+import os_helper as osh
 
 # Repo layout anchors: this file lives in <repo>/webapp/.
 WEBAPP = Path(__file__).resolve().parent
@@ -293,9 +293,7 @@ def copy_assets(wheel_names: list[str]) -> None:
     # maskable PWA icons) and the Open Graph card.
     static_src = REPO / "standpoint" / "static"
     static_dst = DIST / "static"
-    if static_dst.exists():
-        shutil.rmtree(static_dst)
-    shutil.copytree(static_src, static_dst)
+    osh.copy_directory(str(static_src), str(static_dst), overwrite=True)
     for icon_file in (WEBAPP / "seo" / "icons").iterdir():
         if icon_file.suffix in {".png", ".ico"}:
             shutil.copy2(icon_file, static_dst / icon_file.name)
@@ -402,7 +400,7 @@ def site_indexes(base_url: str) -> None:
     # actually resolves — and generative engines get raw Markdown to read.
     for name in corpus:
         shutil.copy2(REPO / name, DIST / name)
-    with tempfile.TemporaryDirectory() as tmp:
+    with osh.temporary_folder() as tmp:
         stage = Path(tmp)
         shutil.copy2(DIST / "index.html", stage / "index.html")
         for name in corpus:

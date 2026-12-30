@@ -10,6 +10,7 @@ module is argument parsing and error presentation only, which is why the library
 
 from __future__ import annotations
 
+import logging
 import sys
 
 import click
@@ -125,6 +126,12 @@ def main() -> None:
     so it passes through untouched.
     """
     osh.console_never_refuses_a_character()
+    # The library's warnings (a local model that did not answer) go to stderr
+    # in the suite's format; stdout keeps the summary alone. Only the
+    # "standpoint" tree is configured, so a host's root handlers stay put.
+    osh.init_logging(
+        name="standpoint", level=logging.WARNING, stdout=False, propagate=True, live_stream=True
+    )
     try:
         cli()
     except Exception as err:  # noqa: BLE001 — last resort: see docstring

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Warnings reach stderr in the suite's format.** The `standpoint` command configures its own logger at WARNING on stderr. A local model that does not answer is reported there, while stdout keeps the summary alone.
+- **The web build copies and downloads through os-helper**, whose new minimum is 5.0.0.
+
 ## [0.15.0] - 2026-12-29
 
 ### Changed
