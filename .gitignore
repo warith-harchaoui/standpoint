@@ -100,3 +100,6 @@ distillation/.hf-cache/
 # Browser-export intermediates and bundle (regenerable from the adapter by
 # distillation/scripts/05_export_browser.py; 667 MB is not a git payload).
 distillation/checkpoints/standpoint-*
+
+# unllm review sessions (local working state)
+.unllm/
