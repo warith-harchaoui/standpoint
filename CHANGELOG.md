@@ -7,15 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-31
+
 ### Changed
 
 - **Warnings reach stderr in the suite's format.** The `standpoint` command configures its own logger at WARNING on stderr. A local model that does not answer is reported there, while stdout keeps the summary alone.
 - **The web build copies and downloads through os-helper**, whose new minimum is 5.0.0.
-
-## [0.15.0] - 2026-12-29
-
-### Changed
-
 - **Dependencies keep a floor only.** No requirement has an upper bound any more (`os-helper>=4.3.0` instead of `os-helper>=4.3.0,<5`). A cap published on PyPI stays frozen there, so each major of a sibling forced a release of this package before the two would install together.
 - **`standpoint-mcp` listens on port 8011 by default, instead of 8000.** Nine bricks of the suite shared port 8000, so no two of them ran side by side. The suite's Code Mode gateway, one MCP endpoint in front of every running brick, found none of them to reach. `--port` and `STANDPOINT_PORT` choose another port as before.
 - **`standpoint --help` no longer loads scikit-learn.** It is imported inside `prepare()` and `analyze()`, its only users, so the import takes 3.1 s instead of 12.5 s on a loaded machine.
