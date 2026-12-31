@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "standpoint"
 description = "Know where each option stands: a labelled 2D positioning map from any comparison table."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "BSD-3-Clause" }
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 authors = [{ name = "Warith HARCHAOUI", email = "warithmetics@deraison.ai" }]
 keywords = ["pca", "positioning map", "perceptual map", "quadrant", "svg"]
 dynamic = ["version"]
@@ -29,7 +30,6 @@ dependencies = [
     "click>=8.1",
 ]
 classifiers = [
-    "License :: OSI Approved :: BSD License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
